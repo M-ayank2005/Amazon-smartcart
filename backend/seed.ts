@@ -122,7 +122,18 @@ async function main() {
   ];
 
   for (const prod of productsData) {
-    await prisma.product.create({ data: prod });
+    await prisma.product.create({ 
+      data: {
+        ...prod,
+        reviews: {
+          create: [
+            { rating: 5, comment: 'Absolutely amazing! Exceeded my expectations.', userName: 'Rahul S.' },
+            { rating: 4, comment: 'Good quality for the price, would recommend.', userName: 'Priya M.' },
+            { rating: 5, comment: 'A must-buy if you are looking for something reliable.', userName: 'Ankit K.' }
+          ]
+        }
+      } 
+    });
   }
 
   console.log('Database seeded successfully with', productsData.length, 'products!');

@@ -7,6 +7,8 @@ import { useCart } from '@/context/CartContext';
 import VisualSearchModal from '@/components/VisualSearchModal';
 import ComparisonModal from '@/components/ComparisonModal';
 import ProductImage from '@/components/ProductImage';
+import Link from 'next/link';
+import { motion, AnimatePresence } from 'framer-motion';
 
 /* ─── Hero Slides ─── */
 const heroSlides = [
@@ -247,8 +249,8 @@ export default function Home() {
                 ))
               ) : (
                 products.map((product) => (
-                  <div key={product.id} className="flex-shrink-0 w-[200px] cursor-pointer group/card">
-                    <div className="relative w-full h-[200px] bg-white border border-gray-200 rounded-sm p-2 flex items-center justify-center overflow-hidden">
+                  <div key={product.id} className="flex-shrink-0 w-[200px] group/card">
+                    <Link href={`/product/${product.id}`} className="relative w-full h-[200px] bg-white border border-gray-200 rounded-sm p-2 flex items-center justify-center overflow-hidden block">
                       {/* Deal badge */}
                       <div className="absolute top-0 left-0 bg-[#CC0C39] text-white text-[12px] font-bold px-2 py-0.5 z-10">
                         {((product.id * 7 + 13) % 25 + 10)}% off
@@ -258,9 +260,11 @@ export default function Home() {
                         alt={product.name}
                         className="max-w-full max-h-full object-contain group-hover/card:scale-105 transition-transform duration-200"
                       />
-                    </div>
+                    </Link>
                     <div className="mt-2">
-                      <h3 className="text-[13px] line-clamp-2 hover:text-[#C7511F] cursor-pointer leading-tight">{product.name}</h3>
+                      <Link href={`/product/${product.id}`}>
+                        <h3 className="text-[13px] line-clamp-2 hover:text-[#C7511F] cursor-pointer leading-tight">{product.name}</h3>
+                      </Link>
                       <div className="flex items-center gap-1 mt-1">
                         {renderStars(product.rating)}
                         <span className="text-[12px] text-[#007185]">{product.numReviews.toLocaleString()}</span>
@@ -297,19 +301,24 @@ export default function Home() {
               ))
             ) : (
               products.map((product) => (
-                <div key={product.id} className="border border-gray-200 rounded-sm p-3 bg-white hover:shadow-md transition-shadow group/card flex flex-col">
+                <div 
+                  key={product.id} 
+                  className="border border-gray-200 rounded-sm p-3 bg-white hover:shadow-md transition-shadow group/card flex flex-col relative"
+                >
                   {/* Image */}
-                  <div className="relative aspect-square bg-white flex items-center justify-center p-2 mb-2">
+                  <Link href={`/product/${product.id}`} className="relative aspect-square bg-white flex items-center justify-center p-2 mb-2 block">
                     <ProductImage
                       src={product.imageUrl}
                       alt={product.name}
                       className="max-w-full max-h-full object-contain group-hover/card:scale-105 transition-transform duration-200"
                     />
-                  </div>
+                  </Link>
 
                   {/* Info */}
-                  <div className="flex-1 flex flex-col">
-                    <h3 className="text-[13px] text-[#0F1111] line-clamp-2 hover:text-[#C7511F] cursor-pointer leading-snug mb-1">{product.name}</h3>
+                  <div className="flex-1 flex flex-col z-10 bg-white">
+                    <Link href={`/product/${product.id}`}>
+                      <h3 className="text-[13px] text-[#0F1111] line-clamp-2 hover:text-[#C7511F] cursor-pointer leading-snug mb-1">{product.name}</h3>
+                    </Link>
                     <p className="text-[12px] text-gray-500 line-clamp-1 mb-1">{product.description}</p>
 
                     {/* Stars */}

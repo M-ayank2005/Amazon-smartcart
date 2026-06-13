@@ -38,12 +38,36 @@ router.get('/:id', async (req, res) => {
   try {
     const product = await prisma.product.findUnique({
       where: { id: parseInt(req.params.id) },
-      include: { category: true }
+      include: { 
+        category: true,
+        reviews: { orderBy: { createdAt: 'desc' } }
+      } as any
     });
     if (!product) return res.status(404).json({ error: 'Product not found' });
     res.json(product);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch product' });
+  }
+});
+
+// Get similar products
+router.get('/:id/similar', async (req, res) => {
+  try {
+    const product = await prisma.product.findUnique({
+      where: { id: parseInt(req.params.id) }
+    });
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+
+    const similar = await prisma.product.findMany({
+      where: { 
+        categoryId: product.categoryId,
+        id: { not: product.id }
+      },
+      take: 4
+    });
+    res.json(similar);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch similar products' });
   }
 });
 
