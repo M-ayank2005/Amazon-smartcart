@@ -1,34 +1,59 @@
 'use client';
 
 import Link from 'next/link';
-import { ShoppingCart, Search, Sparkles, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { ShoppingCart, Search, Sparkles, Loader2, MapPin, ChevronDown, Menu } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
 import { useCart } from '@/context/CartContext';
+
+const CATEGORIES = ['All', '✨ AI Smart', 'Electronics', 'Gaming', 'Home & Kitchen', 'Books', 'Fashion'];
 
 export default function Navbar() {
   const [prompt, setPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState('✨ AI Smart');
+  const [showCatDropdown, setShowCatDropdown] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const { setCart, cart, setSidebarOpen } = useCart();
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowCatDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   const handleSmartSearch = async () => {
     if (!prompt.trim()) return;
-    
     setIsLoading(true);
     try {
-      // For demo, we assume a budget constraint might be typed in, or we just extract it. 
-      // The backend actually wants { prompt, budget }
-      // We can just pass the whole prompt and let Gemini figure it out, or pass a default budget
+      // Extract budget from user's natural language query
+      let budget = 50000;
+      const budgetMatch = prompt.match(/(?:under|below|within|budget|max|upto|up to|for)\s*₹?\s*(\d+[\.,]?\d*)\s*(k|K|lakh|lac)?/i)
+        || prompt.match(/₹\s*(\d+[\.,]?\d*)\s*(k|K|lakh|lac)?/i)
+        || prompt.match(/(\d+[\.,]?\d*)\s*(k|K|lakh|lac)/i);
+      
+      if (budgetMatch) {
+        let amount = parseFloat(budgetMatch[1].replace(',', ''));
+        const unit = budgetMatch[2]?.toLowerCase();
+        if (unit === 'k') amount *= 1000;
+        else if (unit === 'lakh' || unit === 'lac') amount *= 100000;
+        budget = amount;
+      }
+
       const response = await fetch('http://localhost:5000/api/ai/optimize-cart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, budget: 40000 }) // Hackathon default budget for now
+        body: JSON.stringify({ prompt, budget })
       });
-      
       const data = await response.json();
-      if (data.items) {
-        // AI returns products, we add quantity 1 to each
-        const newCart = data.items.map((item: any) => ({ ...item, quantity: 1 }));
-        setCart(newCart);
+      if (data.items && data.items.length > 0) {
+        setCart(data.items.map((item: any) => ({ ...item, quantity: 1 })));
+        setPrompt('');
       }
     } catch (error) {
       console.error('Error fetching AI cart:', error);
@@ -37,54 +62,152 @@ export default function Navbar() {
     }
   };
 
+  const isAI = selectedCategory === '✨ AI Smart';
   const totalItems = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   return (
-    <nav className="sticky top-0 z-50 bg-[#131921] text-white p-3 flex items-center justify-between shadow-md">
-      {/* Logo */}
-      <Link href="/" className="flex items-center space-x-2 mr-4 ml-2">
-        <span className="text-xl font-bold">SmartCart<span className="text-orange-500">AI</span></span>
-      </Link>
-
-      {/* Smart Search Bar */}
-      <div className="flex-1 max-w-4xl flex items-center relative mx-4">
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Sparkles className="h-5 w-5 text-orange-400" />
-        </div>
-        <input 
-          type="text" 
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSmartSearch()}
-          placeholder="What's your goal? e.g., 'Build me a PC gaming setup for ₹40,000'"
-          className="w-full p-2.5 pl-10 rounded-md text-black focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all shadow-sm"
-        />
-        <button 
-          onClick={handleSmartSearch}
-          disabled={isLoading}
-          className="absolute right-0 top-0 bottom-0 bg-orange-500 hover:bg-orange-600 text-black font-semibold px-6 rounded-r-md transition-colors flex items-center justify-center min-w-[64px]"
-        >
-          {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Search className="h-5 w-5" />}
-        </button>
-      </div>
-
-      {/* Right Actions */}
-      <div className="flex items-center space-x-6 mr-2">
-        <div className="flex flex-col cursor-pointer hover:underline">
-          <span className="text-xs text-gray-300">Hello, sign in</span>
-          <span className="font-bold text-sm">Account & Lists</span>
-        </div>
+    <header className="sticky top-0 z-50">
+      {/* ── Main Nav Bar ── */}
+      <nav className="bg-[#131921] text-white flex items-center px-3 lg:px-4 h-[60px] gap-2 lg:gap-4">
         
-        <div className="flex items-center cursor-pointer hover:text-orange-400 transition-colors" onClick={() => setSidebarOpen(true)}>
-          <div className="relative">
-            <ShoppingCart className="h-8 w-8" />
-            <span className="absolute -top-1 -right-2 bg-orange-500 text-black rounded-full h-5 w-5 flex items-center justify-center text-xs font-bold">
-              {totalItems}
-            </span>
+        {/* Logo */}
+        <Link href="/" className="flex items-center px-2 py-2 border border-transparent hover:border-white rounded-sm flex-shrink-0">
+          <span className="text-[22px] font-extrabold tracking-tight leading-none">
+            amazon<span className="text-[#FF9900] text-[10px] align-top">.in</span>
+          </span>
+        </Link>
+
+        {/* Deliver to */}
+        <div className="hidden lg:flex items-center text-white px-2 py-1 border border-transparent hover:border-white rounded-sm cursor-pointer flex-shrink-0">
+          <MapPin className="h-[18px] w-[18px] text-white mr-1" />
+          <div className="flex flex-col leading-tight">
+            <span className="text-[11px] text-[#CCCCCC]">Deliver to</span>
+            <span className="text-[14px] font-bold">India</span>
           </div>
-          <span className="font-bold ml-1 mt-3">Cart</span>
         </div>
+
+        {/* ── SEARCH BAR (Amazon-exact) ── */}
+        <div className="flex-1 flex items-center h-[44px] relative" ref={dropdownRef}>
+          {/* Focus ring */}
+          <div className={`absolute -inset-[2px] rounded-md transition-all pointer-events-none ${isFocused ? 'ring-[3px] ring-[#F90]' : ''}`}></div>
+          
+          {/* Category Selector */}
+          <button
+            onClick={() => setShowCatDropdown(!showCatDropdown)}
+            className="relative z-10 h-full bg-[#E6E6E6] hover:bg-[#D4D4D4] text-[#555] text-[12px] pl-3 pr-1 rounded-l-md flex items-center gap-0.5 border-r border-[#CDCDCD] flex-shrink-0 min-w-[55px]"
+          >
+            <span className="font-medium truncate max-w-[80px]">{selectedCategory}</span>
+            <ChevronDown className="h-3.5 w-3.5 text-[#555] flex-shrink-0" />
+          </button>
+
+          {/* Dropdown */}
+          {showCatDropdown && (
+            <div className="absolute top-full left-0 mt-1 bg-white border border-gray-300 rounded-md shadow-xl z-50 min-w-[200px] py-1">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => { setSelectedCategory(cat); setShowCatDropdown(false); }}
+                  className={`w-full text-left px-4 py-2 text-[13px] hover:bg-[#EAEDED] transition-colors ${cat === selectedCategory ? 'bg-[#EAEDED] font-bold text-[#C7511F]' : 'text-[#0F1111]'}`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Input */}
+          <input
+            type="text"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSmartSearch()}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            placeholder={isAI
+              ? "Tell SmartCart AI your goal, e.g. 'gaming setup under 30k'"
+              : "Search Amazon.in"
+            }
+            className="relative z-10 flex-1 h-full px-3 text-[15px] text-black bg-white focus:outline-none border-none placeholder:text-gray-400"
+          />
+
+          {/* Search Button */}
+          <button
+            onClick={handleSmartSearch}
+            disabled={isLoading}
+            className="relative z-10 h-full bg-[#FEBD69] hover:bg-[#F3A847] px-3 rounded-r-md flex items-center justify-center flex-shrink-0 min-w-[46px] transition-colors"
+          >
+            {isLoading ? (
+              <Loader2 className="h-[22px] w-[22px] animate-spin text-[#131921]" />
+            ) : (
+              <Search className="h-[22px] w-[22px] text-[#131921]" />
+            )}
+          </button>
+        </div>
+
+        {/* ── Right Nav ── */}
+        <div className="flex items-center flex-shrink-0">
+          {/* Language */}
+          <div className="hidden xl:flex items-center px-2 py-1.5 border border-transparent hover:border-white rounded-sm cursor-pointer">
+            <span className="text-[14px]">🇮🇳</span>
+            <span className="text-[13px] font-bold ml-1">EN</span>
+            <ChevronDown className="h-3 w-3 ml-0.5 text-[#999]" />
+          </div>
+
+          {/* Account */}
+          <div className="px-2 py-1 border border-transparent hover:border-white rounded-sm cursor-pointer">
+            <div className="text-[11px] text-[#CCC] leading-none whitespace-nowrap">Hello, sign in</div>
+            <div className="text-[13px] font-bold leading-tight flex items-center whitespace-nowrap">
+              Account & Lists <ChevronDown className="h-3 w-3 ml-0.5 text-[#999]" />
+            </div>
+          </div>
+
+          {/* Returns */}
+          <div className="hidden md:block px-2 py-1 border border-transparent hover:border-white rounded-sm cursor-pointer">
+            <div className="text-[11px] text-[#CCC] leading-none">Returns</div>
+            <div className="text-[13px] font-bold leading-tight">& Orders</div>
+          </div>
+
+          {/* Cart */}
+          <div
+            onClick={() => setSidebarOpen(true)}
+            className="flex items-end px-2 py-1 border border-transparent hover:border-white rounded-sm cursor-pointer ml-1"
+          >
+            <div className="relative">
+              <svg viewBox="0 0 40 35" className="h-[32px] w-[40px]" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M5 8h30l-3 16H10L5 8z" stroke="white" strokeWidth="1.8" fill="none" />
+                <circle cx="14" cy="30" r="2.5" fill="white" />
+                <circle cx="28" cy="30" r="2.5" fill="white" />
+                <path d="M2 3h5l2 5" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 text-[#F08804] font-extrabold text-[17px] leading-none">
+                {totalItems}
+              </span>
+            </div>
+            <span className="text-[14px] font-bold -ml-0.5 pb-1">Cart</span>
+          </div>
+        </div>
+      </nav>
+
+      {/* ── Sub-nav Bar ── */}
+      <div className="bg-[#232F3E] text-white flex items-center px-2 lg:px-4 py-[6px] text-[14px] gap-0 overflow-x-auto">
+        <Link href="/" className="flex items-center px-[9px] py-[5px] border border-transparent hover:border-white rounded-sm font-bold whitespace-nowrap">
+          <Menu className="h-[18px] w-[18px] mr-1.5" />
+          All
+        </Link>
+        <Link href="/" className="flex items-center px-[9px] py-[5px] border border-transparent hover:border-white rounded-sm font-bold whitespace-nowrap text-[#FF9900]">
+          <Sparkles className="h-3.5 w-3.5 mr-1" />
+          SmartCart AI
+        </Link>
+        {["Today's Deals", 'Electronics', 'Gaming', 'Home & Kitchen', 'Mobiles', 'New Releases', 'Customer Service'].map((item, i) => (
+          <Link
+            key={i}
+            href="/"
+            className="px-[9px] py-[5px] border border-transparent hover:border-white rounded-sm whitespace-nowrap"
+          >
+            {item}
+          </Link>
+        ))}
       </div>
-    </nav>
+    </header>
   );
 }

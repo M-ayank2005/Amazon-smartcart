@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 export type Product = {
   id: number;
@@ -28,9 +28,43 @@ type CartContextType = {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+// Helper to safely read cart from localStorage
+function loadCartFromStorage(): CartItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const stored = localStorage.getItem('smartcart_items');
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
+
+function saveCartToStorage(cart: CartItem[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem('smartcart_items', JSON.stringify(cart));
+  } catch {}
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCartItems] = useState<CartItem[]>([]);
   const [isSidebarOpen, setSidebarOpen] = useState(false);
+  const [isHydrated, setIsHydrated] = useState(false);
+
+  // Load cart from localStorage on mount
+  useEffect(() => {
+    setCartItems(loadCartFromStorage());
+    setIsHydrated(true);
+  }, []);
+
+  // Persist cart to localStorage on every change (after hydration)
+  useEffect(() => {
+    if (isHydrated) {
+      saveCartToStorage(cart);
+    }
+  }, [cart, isHydrated]);
 
   const addToCart = (product: Product, quantity = 1) => {
     setCartItems(prev => {

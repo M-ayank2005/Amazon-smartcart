@@ -1,25 +1,32 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ShoppingCart, Sparkles } from 'lucide-react';
+import { X, ShoppingCart, Sparkles, Share2, Trash2, ChevronDown } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useRouter } from 'next/navigation';
+import ProductImage from '@/components/ProductImage';
 
 export default function SidebarCart() {
-  const { cart, isSidebarOpen, setSidebarOpen, updateQuantity } = useCart();
+  const { cart, isSidebarOpen, setSidebarOpen, updateQuantity, removeFromCart } = useCart();
+  const router = useRouter();
 
   const subtotal = cart.reduce((acc, item) => acc + (item.price * item.quantity), 0);
   const totalItems = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   return (
     <>
-      {/* Trigger Button is now optionally hidden if we just rely on Navbar or we can keep it */}
-      <button 
-        onClick={() => setSidebarOpen(true)}
-        className="fixed right-0 top-1/3 bg-orange-500 text-black p-3 rounded-l-xl shadow-2xl z-40 hover:bg-orange-600 transition-colors flex flex-col items-center"
-      >
-        <ShoppingCart className="h-6 w-6 mb-1" />
-        <span className="font-bold text-sm bg-black text-white px-2 rounded-full">{totalItems}</span>
-      </button>
+      {/* Overlay */}
+      <AnimatePresence>
+        {isSidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 bg-black/50 z-40"
+          />
+        )}
+      </AnimatePresence>
 
       {/* Sidebar */}
       <AnimatePresence>
@@ -29,84 +36,114 @@ export default function SidebarCart() {
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-y-0 right-0 w-96 bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.1)] z-50 flex flex-col border-l border-gray-200"
+            className="fixed inset-y-0 right-0 w-[420px] max-w-full bg-white z-50 flex flex-col shadow-2xl"
           >
             {/* Header */}
-            <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-              <h2 className="text-xl font-bold flex items-center text-black">
-                <ShoppingCart className="mr-2 h-5 w-5 text-orange-500" />
-                Your Cart
+            <div className="bg-[#232F3E] text-white px-5 py-4 flex justify-between items-center">
+              <h2 className="text-[17px] font-bold flex items-center gap-2">
+                <ShoppingCart className="h-5 w-5" />
+                Shopping Cart
+                <span className="text-[13px] font-normal text-gray-300">({totalItems} items)</span>
               </h2>
-              <button onClick={() => setSidebarOpen(false)} className="p-1 hover:bg-gray-200 rounded-full transition-colors text-black">
-                <X className="h-6 w-6 text-gray-500" />
+              <button onClick={() => setSidebarOpen(false)} className="p-1 hover:bg-white/10 rounded transition-colors">
+                <X className="h-5 w-5" />
               </button>
             </div>
 
             {/* Cart Health Score */}
             {cart.length > 0 && (
-              <div className="p-4 bg-orange-50 border-b border-orange-100 m-4 rounded-lg flex items-start">
-                <Sparkles className="h-5 w-5 text-orange-500 mr-2 flex-shrink-0 mt-0.5" />
+              <div className="mx-4 mt-4 p-3 bg-[#FFF8E1] border border-[#FFE082] rounded flex items-start gap-2">
+                <Sparkles className="h-5 w-5 text-[#FF9900] flex-shrink-0 mt-0.5" />
                 <div>
-                  <h3 className="font-bold text-orange-800 text-sm">Cart Health: 85%</h3>
-                  <p className="text-xs text-orange-700 mt-1">
-                    AI Suggestion: You have {cart[0].name} but no compatible accessories.
+                  <p className="text-[13px] font-bold text-[#0F1111]">Cart Health: 85%</p>
+                  <p className="text-[12px] text-gray-700 mt-0.5">
+                    You have {cart[0]?.name} but might need compatible accessories.
                   </p>
-                  <button className="mt-2 text-xs bg-orange-200 hover:bg-orange-300 text-orange-800 font-semibold py-1 px-3 rounded-full transition-colors">
-                    Add Missing Items
+                  <button className="mt-1.5 text-[12px] text-[#007185] hover:text-[#C7511F] hover:underline font-medium">
+                    Add suggested items →
                   </button>
                 </div>
               </div>
             )}
 
             {/* Items */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-black">
+            <div className="flex-1 overflow-y-auto px-4 py-3">
               {cart.length === 0 ? (
-                <div className="text-center text-gray-500 mt-10">Your SmartCart is empty.</div>
+                <div className="text-center py-16">
+                  <ShoppingCart className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+                  <p className="text-[15px] font-bold text-[#0F1111]">Your Amazon Cart is empty</p>
+                  <p className="text-[13px] text-gray-500 mt-1">Use SmartCart AI to instantly fill your cart!</p>
+                </div>
               ) : (
-                cart.map((item) => (
-                  <div key={item.id} className="flex space-x-3 border-b border-gray-100 pb-4">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.imageUrl || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100'} alt={item.name} className="w-16 h-16 object-cover rounded-md bg-gray-200" />
-                    <div className="flex-1">
-                      <h4 className="text-sm font-semibold text-gray-800 line-clamp-2">{item.name}</h4>
-                      <div className="flex justify-between items-center mt-2">
-                        <span className="font-bold text-orange-600">₹{item.price.toLocaleString()}</span>
-                        <div className="flex items-center space-x-2 text-sm bg-gray-100 rounded-md px-2 py-1">
-                          <button onClick={() => updateQuantity(item.id, item.quantity - 1)} className="text-gray-500 hover:text-black w-4">-</button>
-                          <span className="font-medium w-4 text-center">{item.quantity}</span>
-                          <button onClick={() => updateQuantity(item.id, item.quantity + 1)} className="text-gray-500 hover:text-black w-4">+</button>
+                <div className="space-y-0 divide-y divide-gray-200">
+                  {cart.map((item) => (
+                    <div key={item.id} className="py-4 flex gap-3">
+                      {/* Image */}
+                      <div className="w-[90px] h-[90px] flex-shrink-0 border border-gray-200 rounded-sm p-1 flex items-center justify-center bg-white">
+                        <ProductImage src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" />
+                      </div>
+                      {/* Details */}
+                      <div className="flex-1 min-w-0">
+                        <h4 className="text-[13px] text-[#0F1111] line-clamp-2 leading-snug hover:text-[#C7511F] cursor-pointer">{item.name}</h4>
+                        <p className="text-[12px] text-[#007600] font-medium mt-1">In Stock</p>
+                        <div className="text-[18px] font-bold text-[#0F1111] mt-0.5">₹{item.price.toLocaleString()}</div>
+
+                        {/* Quantity + Delete */}
+                        <div className="flex items-center gap-3 mt-2">
+                          <div className="flex items-center border border-[#D5D9D9] rounded-lg overflow-hidden shadow-sm bg-[#F0F2F2]">
+                            <button
+                              onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                              className="px-2.5 py-1 hover:bg-[#D5D9D9] text-[13px] font-bold text-[#0F1111] transition-colors"
+                            >
+                              −
+                            </button>
+                            <span className="px-3 py-1 text-[13px] font-medium bg-white border-x border-[#D5D9D9] min-w-[32px] text-center">{item.quantity}</span>
+                            <button
+                              onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                              className="px-2.5 py-1 hover:bg-[#D5D9D9] text-[13px] font-bold text-[#0F1111] transition-colors"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <span className="text-[#D5D9D9]">|</span>
+                          <button
+                            onClick={() => removeFromCart(item.id)}
+                            className="text-[12px] text-[#007185] hover:text-[#C7511F] hover:underline"
+                          >
+                            Delete
+                          </button>
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))
+                  ))}
+                </div>
               )}
             </div>
 
             {/* Footer / Checkout */}
-            <div className="p-6 bg-gray-50 border-t border-gray-200 text-black">
-              <div className="flex justify-between items-center mb-4">
-                <span className="font-medium text-gray-600">Subtotal</span>
-                <span className="font-bold text-xl">₹{subtotal.toLocaleString()}</span>
+            {cart.length > 0 && (
+              <div className="border-t border-gray-200 px-5 py-4 bg-white">
+                <div className="flex justify-between items-center mb-3">
+                  <span className="text-[15px] text-[#0F1111]">
+                    Subtotal ({totalItems} items): <b className="text-[18px]">₹{subtotal.toLocaleString()}</b>
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <button
+                    className="w-full bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] font-medium py-2.5 rounded-full border border-[#FCD200] shadow-sm transition-colors"
+                  >
+                    Proceed to Buy
+                  </button>
+                  <button
+                    onClick={() => { setSidebarOpen(false); router.push('/squad-cart'); }}
+                    className="w-full bg-[#FFA41C] hover:bg-[#FA8900] text-[#0F1111] text-[13px] font-medium py-2.5 rounded-full border border-[#FF8F00] shadow-sm transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Share2 className="h-4 w-4" /> Share as Squad Cart
+                  </button>
+                </div>
               </div>
-              <button disabled={cart.length === 0} className="w-full bg-[#FFD814] hover:bg-[#F7CA00] disabled:opacity-50 text-black font-semibold py-3 rounded-full shadow-sm transition-colors">
-                Proceed to Checkout
-              </button>
-            </div>
+            )}
           </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Overlay */}
-      <AnimatePresence>
-        {isSidebarOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setSidebarOpen(false)}
-            className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm"
-          />
         )}
       </AnimatePresence>
     </>
