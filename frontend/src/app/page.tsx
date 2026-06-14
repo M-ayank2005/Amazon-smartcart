@@ -4,6 +4,9 @@ import { Sparkles, Camera, ChevronLeft, ChevronRight, Loader2, Star } from 'luci
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
+import { useSearch } from '@/context/SearchContext';
+import { getOwnerSessionId } from '@/types/smartcart';
+import SmartCartResults from '@/components/SmartCartResults';
 import VisualSearchModal from '@/components/VisualSearchModal';
 import ComparisonModal from '@/components/ComparisonModal';
 import ProductImage from '@/components/ProductImage';
@@ -54,7 +57,8 @@ export default function Home() {
   const [products, setProducts] = useState<any[]>([]);
   const [isBuilding, setIsBuilding] = useState(false);
   const [activeOccasion, setActiveOccasion] = useState<string | null>(null);
-  const { setCart, addToCart } = useCart();
+  const { addToCart } = useCart();
+  const { searchResults, smartCartResponse, searchQuery, clearSearch, setSmartCartResponse, setSearchQuery } = useSearch();
   const router = useRouter();
   const [isVisualSearchOpen, setIsVisualSearchOpen] = useState(false);
   const [compareData, setCompareData] = useState<{isOpen: boolean, p1?: number, p2?: number}>({ isOpen: false });
@@ -88,15 +92,16 @@ export default function Home() {
     setIsBuilding(true);
     if (occasionName) setActiveOccasion(occasionName);
     try {
-      const response = await fetch('http://localhost:5000/api/ai/optimize-cart', {
+      // Use the SmartCart agent so occasion templates show the same generated-cart UI
+      const response = await fetch('http://localhost:5000/api/ai/smart-carts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, budget })
+        body: JSON.stringify({ prompt, budget, ownerSessionId: getOwnerSessionId() })
       });
       const data = await response.json();
-      if (data.items) {
-        setCart(data.items.map((item: any) => ({ ...item, quantity: 1 })));
-      }
+      setSmartCartResponse(data);
+      setSearchQuery(prompt);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       console.error(error);
     } finally {
@@ -129,6 +134,86 @@ export default function Home() {
 
   return (
     <div className="text-[#0F1111]">
+
+      {/* ═══ Conditional: SmartCart AI results ═══ */}
+      {smartCartResponse && <SmartCartResults />}
+
+      {/* ═══ Conditional: Normal search results ═══ */}
+      {!smartCartResponse && searchResults !== null && (
+        <div className="max-w-[1400px] mx-auto px-4 py-6 text-[#0F1111]">
+          <button
+            onClick={clearSearch}
+            className="flex items-center gap-1.5 text-[#007185] hover:text-[#C7511F] text-[13px] mb-4"
+          >
+            <span>←</span> Back to browsing
+          </button>
+          <div className="bg-white p-5 border border-gray-200 rounded-sm">
+            <h2 className="text-[21px] font-bold mb-4">
+              Search results for &quot;{searchQuery}&quot;
+              <span className="text-[16px] font-normal text-[#565959] ml-2">({searchResults.length} items)</span>
+            </h2>
+            {searchResults.length === 0 ? (
+              <p className="text-[13px] text-[#565959]">No products found. Try a different search term.</p>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+                {searchResults.map((product) => (
+                  <div key={product.id} className="border border-gray-200 rounded-sm p-3 bg-white hover:shadow-md transition-shadow group/card flex flex-col">
+                    {/* Image */}
+                    <div className="relative aspect-square bg-white flex items-center justify-center p-2 mb-2">
+                      <ProductImage
+                        src={product.imageUrl}
+                        alt={product.name}
+                        className="max-w-full max-h-full object-contain group-hover/card:scale-105 transition-transform duration-200"
+                      />
+                    </div>
+
+                    {/* Info */}
+                    <div className="flex-1 flex flex-col">
+                      <h3 className="text-[13px] text-[#0F1111] line-clamp-2 hover:text-[#C7511F] cursor-pointer leading-snug mb-1">{product.name}</h3>
+                      <p className="text-[12px] text-gray-500 line-clamp-1 mb-1">{product.description}</p>
+
+                      {/* Stars */}
+                      <div className="flex items-center gap-1 mb-1">
+                        {renderStars(product.rating)}
+                        <span className="text-[12px] text-[#007185] cursor-pointer hover:underline">{product.numReviews.toLocaleString()}</span>
+                      </div>
+
+                      {/* Price */}
+                      <div className="flex items-baseline gap-1 mb-1">
+                        <span className="text-[21px] font-medium text-[#0F1111]">₹{product.price.toLocaleString()}</span>
+                        <span className="text-[13px] text-gray-500 line-through">₹{Math.floor(product.price * 1.35).toLocaleString()}</span>
+                        <span className="text-[12px] text-[#CC0C39] font-medium">({((product.id * 7 + 13) % 25 + 10)}% off)</span>
+                      </div>
+
+                      <div className="text-[12px] text-gray-600 mb-3">FREE Delivery by <b>Tomorrow</b></div>
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="space-y-2 mt-auto">
+                      <button
+                        onClick={() => addToCart(product)}
+                        className="w-full bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] font-medium py-2 rounded-full border border-[#FCD200] shadow-sm transition-colors"
+                      >
+                        Add to Cart
+                      </button>
+                      <button
+                        onClick={() => setCompareData({ isOpen: true, p1: product.id, p2: products[(products.indexOf(product) + 1) % Math.max(products.length, 1)].id })}
+                        className="w-full bg-[#FFA41C] hover:bg-[#FA8900] text-[#0F1111] text-[13px] font-medium py-2 rounded-full border border-[#FF8F00] shadow-sm transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" /> AI Compare
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ═══ Normal homepage — shown only when no search is active ═══ */}
+      {!smartCartResponse && searchResults === null && (
+      <>
 
       {/* ═══ HERO CAROUSEL ═══ */}
       <div className="relative w-full h-[320px] md:h-[420px] overflow-hidden">
@@ -353,7 +438,10 @@ export default function Home() {
       {/* ═══ BOTTOM SPACER ═══ */}
       <div className="h-8"></div>
 
-      {/* Modals */}
+      </>
+      )}
+
+      {/* Modals — always rendered (overlays) */}
       <VisualSearchModal isOpen={isVisualSearchOpen} onClose={() => setIsVisualSearchOpen(false)} />
       <ComparisonModal
         isOpen={compareData.isOpen}

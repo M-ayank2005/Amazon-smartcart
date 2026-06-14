@@ -16,17 +16,22 @@ app.use(express.json());
 import authRoutes from './routes/auth';
 import productRoutes from './routes/products';
 import aiRoutes from './routes/ai';
+import smartCartRoutes from './routes/smartCarts';
 
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/smart-carts', smartCartRoutes);
 
 // Basic health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Amazon SmartCart AI Backend is running' });
 });
 
+import http from 'http';
+
 // Start server
-app.listen(PORT, () => {
+const server = http.createServer(app);
+server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
