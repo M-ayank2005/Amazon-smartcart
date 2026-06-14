@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { ShoppingCart, Search, Sparkles, Loader2, MapPin, ChevronDown, Menu } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { useCart } from '@/context/CartContext';
+import { useSearch } from '@/context/SearchContext';
+import { useSmartCartStore } from '@/context/SmartCartStore';
+import { getOwnerSessionId } from '@/types/smartcart';
 
 const CATEGORIES = ['All', '✨ AI Smart', 'Electronics', 'Gaming', 'Home & Kitchen', 'Books', 'Fashion'];
 
@@ -14,7 +17,18 @@ export default function Navbar() {
   const [showCatDropdown, setShowCatDropdown] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const { setCart, cart, setSidebarOpen } = useCart();
+  const { setSearchResults, setSmartCartResponse, setSearchQuery, clearSearch } = useSearch();
+  const { carts: savedCarts } = useSmartCartStore();
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Derive search mode from selected category
+  const searchMode: 'ai' | 'normal' = selectedCategory === '✨ AI Smart' ? 'ai' : 'normal';
+  const isAI = searchMode === 'ai';
+
+  // Clear search results when category changes
+  useEffect(() => {
+    clearSearch();
+  }, [selectedCategory]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -27,16 +41,34 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const handleSmartSearch = async () => {
+  const handleSearch = async () => {
     if (!prompt.trim()) return;
     setIsLoading(true);
+
+    if (searchMode === 'normal') {
+      // Normal search — call products API, never /api/ai/*
+      try {
+        let url = `http://localhost:5000/api/products?search=${encodeURIComponent(prompt)}`;
+        const response = await fetch(url);
+        const data = await response.json();
+        setSearchResults(Array.isArray(data) ? data : []);
+        setSearchQuery(prompt);
+      } catch (err) {
+        console.error('Normal search error:', err);
+        setSearchResults([]);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    // AI mode
     try {
-      // Extract budget from user's natural language query
-      let budget = 50000;
+      let budget: number | undefined;
       const budgetMatch = prompt.match(/(?:under|below|within|budget|max|upto|up to|for)\s*₹?\s*(\d+[\.,]?\d*)\s*(k|K|lakh|lac)?/i)
         || prompt.match(/₹\s*(\d+[\.,]?\d*)\s*(k|K|lakh|lac)?/i)
         || prompt.match(/(\d+[\.,]?\d*)\s*(k|K|lakh|lac)/i);
-      
+
       if (budgetMatch) {
         let amount = parseFloat(budgetMatch[1].replace(',', ''));
         const unit = budgetMatch[2]?.toLowerCase();
@@ -45,24 +77,22 @@ export default function Navbar() {
         budget = amount;
       }
 
-      const response = await fetch('http://localhost:5000/api/ai/optimize-cart', {
+      const response = await fetch('http://localhost:5000/api/ai/smart-carts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, budget })
+        body: JSON.stringify({ prompt, budget, ownerSessionId: getOwnerSessionId() })
       });
       const data = await response.json();
-      if (data.items && data.items.length > 0) {
-        setCart(data.items.map((item: any) => ({ ...item, quantity: 1 })));
-        setPrompt('');
-      }
+      setSmartCartResponse(data);
+      setSearchQuery(prompt);
+      setPrompt('');
     } catch (error) {
-      console.error('Error fetching AI cart:', error);
+      console.error('SmartCart AI error:', error);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const isAI = selectedCategory === '✨ AI Smart';
   const totalItems = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   return (
@@ -120,7 +150,7 @@ export default function Navbar() {
             type="text"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSmartSearch()}
+            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             placeholder={isAI
@@ -132,7 +162,7 @@ export default function Navbar() {
 
           {/* Search Button */}
           <button
-            onClick={handleSmartSearch}
+            onClick={handleSearch}
             disabled={isLoading}
             className="relative z-10 h-full bg-[#FEBD69] hover:bg-[#F3A847] px-3 rounded-r-md flex items-center justify-center flex-shrink-0 min-w-[46px] transition-colors"
           >
@@ -197,6 +227,14 @@ export default function Navbar() {
         <Link href="/" className="flex items-center px-[9px] py-[5px] border border-transparent hover:border-white rounded-sm font-bold whitespace-nowrap text-[#FF9900]">
           <Sparkles className="h-3.5 w-3.5 mr-1" />
           SmartCart AI
+        </Link>
+        <Link href="/my-carts" className="flex items-center px-[9px] py-[5px] border border-transparent hover:border-white rounded-sm font-bold whitespace-nowrap">
+          My SmartCarts
+          {savedCarts.length > 0 && (
+            <span className="ml-1.5 bg-[#FF9900] text-[#0F1111] text-[11px] font-bold rounded-full px-1.5 leading-tight">
+              {savedCarts.length}
+            </span>
+          )}
         </Link>
         {["Today's Deals", 'Electronics', 'Gaming', 'Home & Kitchen', 'Mobiles', 'New Releases', 'Customer Service'].map((item, i) => (
           <Link

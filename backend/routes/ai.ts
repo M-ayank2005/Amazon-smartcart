@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { GoogleGenAI } from '@google/genai';
+import { runSmartCartAgent } from '../lib/smartCartAgent';
+import { runCartHealth } from '../lib/cartHealth';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -276,6 +278,46 @@ IMPORTANT: Return ONLY the raw string text of the pitch. Do not use quotes or ma
     } else {
       res.json({ alternative: null, pitch: "" });
     }
+  }
+});
+
+router.post('/smart-carts', async (req, res) => {
+  const { prompt, ownerSessionId, budget } = req.body;
+
+  // Validate prompt
+  if (!prompt || typeof prompt !== 'string' || prompt.trim() === '') {
+    return res.status(400).json({ error: 'Prompt is required' });
+  }
+
+  try {
+    const result = await runSmartCartAgent(
+      prompt.trim(),
+      budget ? parseFloat(budget) : undefined,
+      typeof ownerSessionId === 'string' && ownerSessionId.trim() ? ownerSessionId.trim() : undefined
+    );
+    res.json(result);
+  } catch (error) {
+    console.error('Smart cart agent error:', error);
+    res.status(500).json({ error: 'Failed to generate smart cart' });
+  }
+});
+
+// ── Gemini-based, DB-grounded cart health check for the Main Checkout Cart ─────
+router.post('/cart-health', async (req, res) => {
+  const { items } = req.body;
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'items array is required' });
+  }
+
+  try {
+    const result = await runCartHealth(items);
+    res.json(result);
+  } catch (error) {
+    // Only unexpected backend/DB failures reach here. Gemini failures are handled
+    // gracefully inside runCartHealth and never throw.
+    console.error('Cart-health error:', error);
+    res.status(500).json({ error: 'Failed to run cart health check' });
   }
 });
 
