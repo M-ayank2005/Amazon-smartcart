@@ -56,10 +56,33 @@ export interface SmartCartResponse {
   missingCatalogNeeds: string[];
   reasoningSummary: string;
   warnings: string[];
+  visualAnalysis?: {
+    detectedScene: string;
+    detectedObjects: any[];
+    excludedObjects: any[];
+    priceRanges: any[];
+    source: 'upload' | 'camera' | 'url';
+  };
 }
 
 type BudgetMode = 'hard_cap' | 'exact_target' | 'flexible';
 type Strategy = 'best_reviewed' | 'budget_saver' | 'personalized';
+
+/**
+ * Optional planning hints supplied by the visual SmartCart agent. When a
+ * shoppingPlan is provided, the agent skips its own (text/AI) planning and
+ * builds carts directly from the supplied groups. Fully backward-compatible:
+ * text SmartAI calls omit this argument entirely.
+ */
+export interface VisualPlanHints {
+  detectedGoal?: string;
+  shoppingPlan?: ShoppingPlanGroup[];
+  budgetAmount?: number;
+  budgetMode?: BudgetMode;
+  budgetType?: 'user_provided' | 'inferred';
+  budgetReason?: string;
+  visualAnalysis?: SmartCartResponse['visualAnalysis'];
+}
 
 // Lightweight preference signals derived from a session's saved SmartCarts.
 interface HistorySignals {
@@ -424,7 +447,8 @@ export async function runSmartCartAgent(
   prompt: string,
   budget?: number,
   ownerSessionId?: string,
-  imageUrl?: string
+  imageUrl?: string,
+  hints?: VisualPlanHints
 ): Promise<SmartCartResponse> {
 
   const lower = prompt.toLowerCase();
@@ -433,10 +457,19 @@ export async function runSmartCartAgent(
 
   // ── Step 1: Deterministic budget parsing (code, not LLM) ──────────────────
   const parsedBudget = parseBudget(prompt, budget);
-  const budgetAmount = parsedBudget.amount;
-  const budgetMode = parsedBudget.mode;
-  const budgetType = parsedBudget.type;
-  const budgetReason = parsedBudget.reason;
+  let budgetAmount = parsedBudget.amount;
+  let budgetMode = parsedBudget.mode;
+  let budgetType = parsedBudget.type;
+  let budgetReason = parsedBudget.reason;
+
+  // Visual flow can override the inferred budget (unless the user supplied one,
+  // which parseBudget already treats as a hard cap).
+  if (hints?.budgetAmount && hints.budgetAmount > 0 && parsedBudget.type === 'inferred') {
+    budgetAmount = hints.budgetAmount;
+    budgetMode = hints.budgetMode ?? 'flexible';
+    budgetType = hints.budgetType ?? 'inferred';
+    budgetReason = hints.budgetReason ?? budgetReason;
+  }
   console.log(`[SmartCart] budget: ₹${budgetAmount} | mode: ${budgetMode} | type: ${budgetType}`);
 
   // ── Step 2: Load catalog ──────────────────────────────────────────────────
@@ -473,13 +506,23 @@ export async function runSmartCartAgent(
     }
   }
 
-  // ── Step 3: Plan (AI primary, deterministic fallback) ─────────────────────
+  // ── Step 3: Plan (visual hints → AI primary → deterministic fallback) ─────
   const intentKey = detectIntentKey(lower);
   let detectedGoal = deriveGoal(prompt, intentKey);
   let shoppingPlan: ShoppingPlanGroup[] = [];
-  let planSource: 'ai' | 'deterministic' = 'deterministic';
+  let planSource: 'ai' | 'deterministic' | 'visual' = 'deterministic';
 
-  if (products.length > 0 && process.env.GEMINI_API_KEY) {
+  // Visual SmartCart supplies a ready-made plan from image object detection.
+  // When present, use it directly and skip the AI/text planning call entirely.
+  if (hints?.shoppingPlan && hints.shoppingPlan.length > 0) {
+    shoppingPlan = hints.shoppingPlan;
+    planSource = 'visual';
+    if (hints.detectedGoal && hints.detectedGoal.trim()) {
+      detectedGoal = hints.detectedGoal.trim();
+    }
+  }
+
+  if (shoppingPlan.length === 0 && products.length > 0 && process.env.GEMINI_API_KEY) {
     const catalogSummary = products.map(p => ({
       id: p.id, name: p.name, price: p.price,
       category: (p as any).category?.name ?? '', rating: p.rating, numReviews: p.numReviews,
@@ -633,5 +676,6 @@ Return ONLY valid JSON (no markdown, no prose):
     missingCatalogNeeds,
     reasoningSummary: `Planned "${detectedGoal}" into ${shoppingPlan.length} product groups and generated 3 cart options (Personalized, Best Reviewed, Budget Saver) within a ₹${budgetAmount.toLocaleString()} ${budgetMode === 'hard_cap' ? 'cap' : budgetMode === 'exact_target' ? 'target' : 'flexible'} budget.`,
     warnings,
+    visualAnalysis: hints?.visualAnalysis,
   };
 }

@@ -23,6 +23,27 @@ export default function Navbar() {
   const { user, logout } = useAuth();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // ── Account & Lists dropdown (controlled, hover + click + keyboard) ──
+  const [showAccountMenu, setShowAccountMenu] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const accountCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const openAccountMenu = () => {
+    if (accountCloseTimer.current) {
+      clearTimeout(accountCloseTimer.current);
+      accountCloseTimer.current = null;
+    }
+    setShowAccountMenu(true);
+  };
+  const scheduleCloseAccountMenu = () => {
+    if (accountCloseTimer.current) clearTimeout(accountCloseTimer.current);
+    accountCloseTimer.current = setTimeout(() => setShowAccountMenu(false), 200);
+  };
+  const closeAccountMenu = () => {
+    if (accountCloseTimer.current) clearTimeout(accountCloseTimer.current);
+    setShowAccountMenu(false);
+  };
+
   // Derive search mode from selected category
   const searchMode: 'ai' | 'normal' = selectedCategory === '✨ AI Smart' ? 'ai' : 'normal';
   const isAI = searchMode === 'ai';
@@ -38,9 +59,27 @@ export default function Navbar() {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setShowCatDropdown(false);
       }
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setShowAccountMenu(false);
+      }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  // Close Account menu on Escape; clean up pending timer on unmount
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAccountMenu(false);
+        setShowCatDropdown(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (accountCloseTimer.current) clearTimeout(accountCloseTimer.current);
+    };
   }, []);
 
   const handleSearch = async () => {
@@ -191,25 +230,51 @@ export default function Navbar() {
           {/* Account & Orders */}
           <div className="flex items-center gap-1 xl:gap-2 h-full">
             {user ? (
-              <div className="group relative hidden sm:flex flex-col justify-center h-full px-2 hover:border hover:border-white cursor-pointer -m-[1px] p-[1px]">
-                <div className="text-[12px] leading-3">Hello, {user.name || user.email.split('@')[0]}</div>
-                <div className="text-[14px] font-bold leading-4 flex items-center">
-                  Account & Lists
-                  <ChevronDown className="h-4 w-4 ml-1 text-gray-400 group-hover:text-white" />
-                </div>
-                
-                {/* Dropdown */}
-                <div className="absolute top-[60px] right-0 w-[240px] bg-white text-[#0F1111] shadow-lg rounded-sm hidden group-hover:block border border-gray-200 z-50 p-4">
-                  <div className="font-bold mb-2">Your Account</div>
-                  <ul className="space-y-2 text-[13px]">
-                    <li><Link href="/orders" className="hover:text-[#C7511F] hover:underline block">Your Orders</Link></li>
-                    <li><Link href="/my-carts" className="hover:text-[#C7511F] hover:underline block">Your SmartCarts</Link></li>
-                    <li><Link href="/addresses" className="hover:text-[#C7511F] hover:underline block">Your Addresses</Link></li>
-                    <li className="pt-2 mt-2 border-t border-gray-100">
-                      <button onClick={logout} className="text-[#007185] hover:text-[#C7511F] hover:underline w-full text-left">Sign Out</button>
-                    </li>
-                  </ul>
-                </div>
+              <div
+                ref={accountRef}
+                className="relative hidden sm:flex flex-col justify-center h-full"
+                onMouseEnter={openAccountMenu}
+                onMouseLeave={scheduleCloseAccountMenu}
+              >
+                <button
+                  type="button"
+                  onClick={() => (showAccountMenu ? closeAccountMenu() : openAccountMenu())}
+                  aria-haspopup="menu"
+                  aria-expanded={showAccountMenu}
+                  className="flex flex-col justify-center h-full px-2 text-left border border-transparent hover:border-white cursor-pointer -m-[1px] p-[1px] focus:outline-none focus-visible:border-[#FF9900]"
+                >
+                  <span className="text-[12px] leading-3">Hello, {user.name || user.email.split('@')[0]}</span>
+                  <span className="text-[14px] font-bold leading-4 flex items-center">
+                    Account &amp; Lists
+                    <ChevronDown className="h-4 w-4 ml-1 text-gray-400" />
+                  </span>
+                </button>
+
+                {/* Controlled dropdown */}
+                {showAccountMenu && (
+                  <div
+                    role="menu"
+                    aria-label="Your Account"
+                    onMouseEnter={openAccountMenu}
+                    onMouseLeave={scheduleCloseAccountMenu}
+                    className="absolute top-full right-0 w-[240px] bg-white text-[#0F1111] shadow-lg rounded-sm border border-gray-200 z-[60] p-4"
+                  >
+                    <div className="font-bold mb-2">Your Account</div>
+                    <ul className="space-y-2 text-[13px]">
+                      <li><Link href="/orders" onClick={closeAccountMenu} className="hover:text-[#C7511F] hover:underline block">Your Orders</Link></li>
+                      <li><Link href="/my-carts" onClick={closeAccountMenu} className="hover:text-[#C7511F] hover:underline block">Your SmartCarts</Link></li>
+                      <li><Link href="/addresses" onClick={closeAccountMenu} className="hover:text-[#C7511F] hover:underline block">Your Addresses</Link></li>
+                      <li className="pt-2 mt-2 border-t border-gray-100">
+                        <button
+                          onClick={() => { closeAccountMenu(); logout(); }}
+                          className="text-[#007185] hover:text-[#C7511F] hover:underline w-full text-left"
+                        >
+                          Sign Out
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
+                )}
               </div>
             ) : (
               <Link href="/login" className="hidden sm:flex flex-col justify-center h-full px-2 hover:border hover:border-white cursor-pointer -m-[1px] p-[1px]">

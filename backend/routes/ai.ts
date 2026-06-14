@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { GoogleGenAI } from '@google/genai';
 import { runSmartCartAgent } from '../lib/smartCartAgent';
+import { runVisualSmartCart } from '../lib/visualSmartCartAgent';
 import { runCartHealth } from '../lib/cartHealth';
 import { authenticate, AuthRequest } from '../middleware/auth';
 
@@ -75,25 +76,46 @@ Do NOT include any other text, explanation, or markdown. Just the JSON array.`;
   }
 });
 
+// ── Agentic Visual SmartCart ───────────────────────────────────────────────────
+// Accepts an uploaded/captured image (base64) or an image URL, runs Gemini Vision
+// object detection → catalog filtering → market price research → budget inference,
+// then feeds the existing SmartCart pipeline. Returns the standard SmartCart
+// response (plus optional visualAnalysis metadata).
 router.post('/visual-search', async (req, res) => {
-  const { imageUrl } = req.body;
-  if (!imageUrl) {
-    return res.status(400).json({ error: 'Image URL is required' });
+  const { imageUrl, imageBase64, mimeType, source, ownerSessionId, budget } = req.body;
+
+  // Validation — do NOT log raw base64 image data.
+  if (!imageUrl && !imageBase64) {
+    return res.status(400).json({ error: 'Provide an image (imageBase64 + mimeType) or an imageUrl.' });
+  }
+  if (imageBase64 && (typeof mimeType !== 'string' || !mimeType.startsWith('image/'))) {
+    return res.status(400).json({ error: 'A valid image mimeType (image/*) is required for uploaded images.' });
   }
 
+  const resolvedSource: 'upload' | 'camera' | 'url' =
+    source === 'upload' || source === 'camera' || source === 'url'
+      ? source
+      : imageUrl
+      ? 'url'
+      : 'upload';
+
   try {
-    // Instead of a single array of items, we run the full SmartCart Agent
-    // with an empty text prompt and the imageUrl. The AI will extract the goal from the image.
-    const result = await runSmartCartAgent(
-      "Visual Search Request", // generic prompt, image will provide context
-      undefined,
-      undefined,
-      imageUrl
-    );
+    const result = await runVisualSmartCart({
+      imageBase64: typeof imageBase64 === 'string' ? imageBase64 : undefined,
+      mimeType: typeof mimeType === 'string' ? mimeType : undefined,
+      imageUrl: typeof imageUrl === 'string' ? imageUrl : undefined,
+      source: resolvedSource,
+      ownerSessionId:
+        typeof ownerSessionId === 'string' && ownerSessionId.trim() ? ownerSessionId.trim() : undefined,
+      budget: budget ? parseFloat(budget) : undefined,
+    });
     res.json(result);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to process visual search' });
+  } catch (error: any) {
+    const msg = error?.message || 'Failed to process visual search';
+    console.error('Visual search error:', msg);
+    // Vision/image-understanding failures surface as 502 (upstream AI), others as 500.
+    const isUpstream = /vision|image|detect|fetch the provided/i.test(msg);
+    res.status(isUpstream ? 502 : 500).json({ error: msg });
   }
 });
 
