@@ -9,7 +9,8 @@
     "seed": "npx ts-node seed.ts",
     "seed:more": "npx ts-node seed_more.ts",
     "seed:demo": "npx ts-node seed_demo.ts",
-    "demo:audit": "npx ts-node audit_demo.ts"
+    "demo:audit": "npx ts-node audit_demo.ts",
+    "postinstall": "prisma generate"
   },
   "keywords": [],
   "author": "",
