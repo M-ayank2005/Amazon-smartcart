@@ -33,7 +33,7 @@ export default function ProductDetailsPage() {
     if (!params.id) return;
     
     // Fetch product details
-    fetch(`http://localhost:5000/api/products/${params.id}`)
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/products/${params.id}`)
       .then(res => res.json())
       .then(data => {
         setProduct(data);
@@ -45,13 +45,13 @@ export default function ProductDetailsPage() {
       });
 
     // Fetch similar products
-    fetch(`http://localhost:5000/api/products/${params.id}/similar`)
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/products/${params.id}/similar`)
       .then(res => res.json())
       .then(data => setSimilarProducts(data))
       .catch(err => console.error(err));
 
     // Fetch AI insights
-    fetch(`http://localhost:5000/api/ai/product-insights`, {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/ai/product-insights`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ productId: parseInt(params.id as string) })
@@ -67,7 +67,7 @@ export default function ProductDetailsPage() {
       });
 
     // Fetch AI alternative suggestion
-    fetch(`http://localhost:5000/api/ai/alternative-suggestion`, {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/ai/alternative-suggestion`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ productId: parseInt(params.id as string) })

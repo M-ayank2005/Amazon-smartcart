@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useSearch } from '@/context/SearchContext';
 import { getOwnerSessionId } from '@/types/smartcart';
 
-const API = 'http://localhost:5000';
+const API = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}`;
 const MAX_DIM = 1024; // max image dimension sent to backend
 const JPEG_QUALITY = 0.8;
 const MAX_FILE_BYTES = 12 * 1024 * 1024; // 12MB raw upload guard (resized before send)

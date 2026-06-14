@@ -44,7 +44,7 @@ export default function AddressesPage() {
 
   const fetchAddresses = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/addresses', {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/addresses`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -61,7 +61,7 @@ export default function AddressesPage() {
   const handleDelete = async (id: number) => {
     if (!confirm('Are you sure you want to delete this address?')) return;
     try {
-      await fetch(`http://localhost:5000/api/addresses/${id}`, {
+      await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/addresses/${id}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -73,7 +73,7 @@ export default function AddressesPage() {
 
   const handleSetDefault = async (address: Address) => {
     try {
-      await fetch(`http://localhost:5000/api/addresses/${address.id}`, {
+      await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/addresses/${address.id}`, {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
@@ -90,7 +90,7 @@ export default function AddressesPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await fetch('http://localhost:5000/api/addresses', {
+      await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/addresses`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

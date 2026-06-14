@@ -12,7 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import ProductImage from '@/components/ProductImage';
 import type { CartHealthResponse, CartHealthSuggestion, CartHealthProduct } from '@/types/smartcart';
 
-const API = 'http://localhost:5000';
+const API = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}`;
 
 type CheckoutProduct = CartHealthProduct;
 

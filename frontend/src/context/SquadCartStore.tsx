@@ -4,7 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, Rea
 import { useAuth } from '@/context/AuthContext';
 import type { SquadCart, MoveToMainResult } from '@/types/squadcart';
 
-const API = 'http://localhost:5000';
+const API = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}`;
 
 type SquadCartStoreType = {
   ownedSquadCarts: SquadCart[];

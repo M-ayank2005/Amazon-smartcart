@@ -5,7 +5,7 @@ import { Repeat, X, Loader2, Info, Star } from 'lucide-react';
 import ProductImage from '@/components/ProductImage';
 import type { Product } from '@/context/CartContext';
 
-const API = 'http://localhost:5000';
+const API = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}`;
 
 // A catalog product returned by the replacement endpoint (may include category).
 export type ReplacementProduct = Product & { category?: { id: number; name: string } };

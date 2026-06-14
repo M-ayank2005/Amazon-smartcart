@@ -89,7 +89,7 @@ export default function Navbar() {
     if (searchMode === 'normal') {
       // Normal search — call products API, never /api/ai/*
       try {
-        let url = `http://localhost:5000/api/products?search=${encodeURIComponent(prompt)}`;
+        let url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/products?search=${encodeURIComponent(prompt)}`;
         const response = await fetch(url);
         const data = await response.json();
         setSearchResults(Array.isArray(data) ? data : []);
@@ -118,7 +118,7 @@ export default function Navbar() {
         budget = amount;
       }
 
-      const response = await fetch('http://localhost:5000/api/ai/smart-carts', {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/ai/smart-carts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, budget, ownerSessionId: getOwnerSessionId() })

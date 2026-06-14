@@ -98,7 +98,7 @@ export default function Home() {
 
   useEffect(() => {
     if (user && token) {
-      fetch('http://localhost:5000/api/ai/recommendations', {
+      fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/ai/recommendations`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
         .then(res => res.json())
@@ -124,7 +124,7 @@ export default function Home() {
   const totalHomePages = Math.ceil(products.length / ITEMS_PER_PAGE);
 
   useEffect(() => {
-    fetch('http://localhost:5000/api/products')
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/products`)
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data)) {
@@ -151,7 +151,7 @@ export default function Home() {
     if (occasionName) setActiveOccasion(occasionName);
     try {
       // Use the SmartCart agent so occasion templates show the same generated-cart UI
-      const response = await fetch('http://localhost:5000/api/ai/smart-carts', {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/ai/smart-carts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, budget, ownerSessionId: getOwnerSessionId() })

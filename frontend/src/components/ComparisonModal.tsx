@@ -27,7 +27,7 @@ export default function ComparisonModal({
       setIsLoading(true);
       setComparisonData(null);
       try {
-        const response = await fetch('http://localhost:5000/api/ai/compare', {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/ai/compare`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ product1Id, product2Id })

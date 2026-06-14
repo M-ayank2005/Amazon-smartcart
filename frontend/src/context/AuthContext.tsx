@@ -31,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     
     if (storedToken) {
       // Validate token by fetching /api/auth/me
-      fetch('http://localhost:5000/api/auth/me', {
+      fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/auth/me`, {
         headers: {
           'Authorization': `Bearer ${storedToken}`
         }

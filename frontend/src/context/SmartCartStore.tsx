@@ -7,7 +7,7 @@ import {
   getOwnerSessionId,
 } from '@/types/smartcart';
 
-const API = 'http://localhost:5000';
+const API = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}`;
 
 type ShareResult = { shareCode: string; shareUrl: string; cart: SavedSmartCart };
 
