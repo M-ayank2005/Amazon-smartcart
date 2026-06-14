@@ -537,12 +537,13 @@ PRODUCT CATALOG (id, name, price, category, rating, numReviews):
 ${JSON.stringify(catalogSummary)}
 
 YOUR TASK:
-1. Detect the shopping GOAL (a short human-readable label).
+1. Detect the shopping GOAL (a short human-readable label). For images, correctly identify the CORE IDEA.
 2. Break the goal into a shopping plan: concrete product GROUPS the user needs.
    - Each group: { "group": short product-type label (e.g. "monitor", "snacks"), "reason": why it fits, "priority": "must_have" | "nice_to_have" }
    - Use concrete product-type words that could match real catalog products.
    - NEVER use vague labels like "general items", "miscellaneous", or "various".
-   - Only include groups relevant to the goal. Do NOT pad with unrelated expensive items.
+   - CRITICAL: Do NOT hallucinate or add any outlier products unrelated to the core goal.
+   - Only include groups strictly relevant to the goal. Do NOT pad with unrelated items.
 
 Return ONLY valid JSON (no markdown, no prose):
 {
@@ -617,6 +618,49 @@ Return ONLY valid JSON (no markdown, no prose):
   const personalizedData = buildCart({ ...cartBase, strategy: 'personalized', signals: historySignals });
   const bestReviewedData = buildCart({ ...cartBase, strategy: 'best_reviewed' });
   const budgetSaverData  = buildCart({ ...cartBase, strategy: 'budget_saver' });
+
+  // ── Step 4.5: Cross-Verification (Anti-Hallucination & Duplicate Removal) ─
+  if (process.env.GEMINI_API_KEY) {
+    const allUniqueItems = new Map<number, any>();
+    [personalizedData, bestReviewedData, budgetSaverData].forEach(cart => {
+      cart.items.forEach(item => allUniqueItems.set(item.id, item));
+    });
+
+    if (allUniqueItems.size > 0) {
+      const itemsList = Array.from(allUniqueItems.values()).map(p => ({ id: p.id, name: p.name, category: (p as any).category?.name || '' }));
+      const verifyPrompt = `You are a strict QA bot for Amazon SmartCart. The user's core goal is: "${detectedGoal}".
+Here is a list of candidate items for their carts:
+${JSON.stringify(itemsList)}
+
+YOUR TASK:
+Identify items that should be REMOVED because they are:
+1. OUTLIERS / UNRELATED to the core goal "${detectedGoal}".
+2. DUPLICATES of purpose (e.g., if there are multiple laptops or multiple keyboards, keep only the best/most relevant one and remove the others, unless the goal explicitly requires multiple).
+
+Return ONLY a JSON array of item IDs to remove:
+[id1, id2, ...]
+If all items are perfectly related and there are no duplicates of purpose, return an empty array: []`;
+
+      try {
+        const verifyResp = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: verifyPrompt,
+        });
+        const idsToRemove = extractJson(verifyResp.text || '') || [];
+        if (Array.isArray(idsToRemove) && idsToRemove.length > 0) {
+           const removeSet = new Set(idsToRemove.map(id => Number(id)));
+           if (removeSet.size > 0) console.log(`[SmartCart] Cross-verification removed ${removeSet.size} outlier/duplicate items.`);
+           [personalizedData, bestReviewedData, budgetSaverData].forEach(cart => {
+             cart.items = cart.items.filter((item: any) => !removeSet.has(item.id));
+             cart.subtotal = cart.items.reduce((sum: number, item: any) => sum + item.price, 0);
+             cart.budgetRemaining = Math.max(0, cart.budget - cart.subtotal);
+           });
+        }
+      } catch (err: any) {
+        console.warn('[SmartCart] Cross-verification failed:', err?.message || err);
+      }
+    }
+  }
 
   const ts = Date.now();
   const generatedCarts: GeneratedCart[] = [
