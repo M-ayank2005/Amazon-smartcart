@@ -112,7 +112,7 @@ export default function ComparisonModal({
                 <Sparkles className="h-5 w-5 text-[#FF9900]" />
                 Smart Compare — AI Product Analysis
               </h2>
-              <button onClick={onClose} className="p-1 hover:bg-white/10 rounded transition-colors">
+              <button onClick={onClose} aria-label="Close comparison" className="p-1 hover:bg-white/10 rounded transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>

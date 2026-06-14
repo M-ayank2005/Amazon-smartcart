@@ -45,7 +45,7 @@ export default function SidebarCart() {
                 Shopping Cart
                 <span className="text-[13px] font-normal text-gray-300">({totalItems} items)</span>
               </h2>
-              <button onClick={() => setSidebarOpen(false)} className="p-1 hover:bg-white/10 rounded transition-colors">
+              <button onClick={() => setSidebarOpen(false)} aria-label="Close cart" className="p-1 hover:bg-white/10 rounded transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -78,6 +78,7 @@ export default function SidebarCart() {
                           <div className="flex items-center border border-[#D5D9D9] rounded-lg overflow-hidden shadow-sm bg-[#F0F2F2]">
                             <button
                               onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                              aria-label={`Decrease quantity of ${item.name}`}
                               className="px-2.5 py-1 hover:bg-[#D5D9D9] text-[13px] font-bold text-[#0F1111] transition-colors"
                             >
                               −
@@ -85,6 +86,7 @@ export default function SidebarCart() {
                             <span className="px-3 py-1 text-[13px] font-medium bg-white border-x border-[#D5D9D9] min-w-[32px] text-center">{item.quantity}</span>
                             <button
                               onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                              aria-label={`Increase quantity of ${item.name}`}
                               className="px-2.5 py-1 hover:bg-[#D5D9D9] text-[13px] font-bold text-[#0F1111] transition-colors"
                             >
                               +

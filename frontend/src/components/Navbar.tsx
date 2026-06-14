@@ -126,9 +126,11 @@ export default function Navbar() {
           {/* Category Selector */}
           <button
             onClick={() => setShowCatDropdown(!showCatDropdown)}
+            aria-label="Select search category"
+            aria-expanded={showCatDropdown}
             className="relative z-10 h-full bg-[#E6E6E6] hover:bg-[#D4D4D4] text-[#555] text-[12px] pl-3 pr-1 rounded-l-md flex items-center gap-0.5 border-r border-[#CDCDCD] flex-shrink-0 min-w-[55px]"
           >
-            <span className="font-medium truncate max-w-[80px]">{selectedCategory}</span>
+            <span className={`font-medium truncate max-w-[80px] ${isAI ? 'text-[#C45500] font-semibold' : ''}`}>{selectedCategory}</span>
             <ChevronDown className="h-3.5 w-3.5 text-[#555] flex-shrink-0" />
           </button>
 
@@ -166,6 +168,7 @@ export default function Navbar() {
           <button
             onClick={handleSearch}
             disabled={isLoading}
+            aria-label="Search"
             className="relative z-10 h-full bg-[#FEBD69] hover:bg-[#F3A847] px-3 rounded-r-md flex items-center justify-center flex-shrink-0 min-w-[46px] transition-colors"
           >
             {isLoading ? (
@@ -240,6 +243,10 @@ export default function Navbar() {
           {/* Cart */}
           <div
             onClick={() => setSidebarOpen(true)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSidebarOpen(true); } }}
+            role="button"
+            tabIndex={0}
+            aria-label={`Open cart, ${totalItems} item${totalItems !== 1 ? 's' : ''}`}
             className="flex items-end px-2 py-1 border border-transparent hover:border-white rounded-sm cursor-pointer ml-1"
           >
             <div className="relative">
