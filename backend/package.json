@@ -5,7 +5,11 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "npx nodemon index.ts",
-    "start": "npx ts-node index.ts"
+    "start": "npx ts-node index.ts",
+    "seed": "npx ts-node seed.ts",
+    "seed:more": "npx ts-node seed_more.ts",
+    "seed:demo": "npx ts-node seed_demo.ts",
+    "demo:audit": "npx ts-node audit_demo.ts"
   },
   "keywords": [],
   "author": "",
@@ -27,6 +31,9 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^25.9.3",
-    "prisma": "^5.22.0"
+    "nodemon": "^3.1.14",
+    "prisma": "^5.22.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^6.0.3"
   }
 }
