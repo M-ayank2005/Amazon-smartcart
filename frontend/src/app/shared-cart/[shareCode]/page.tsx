@@ -39,7 +39,7 @@ export default function SharedCartPage() {
   const shareCode = Array.isArray(params?.shareCode) ? params.shareCode[0] : (params?.shareCode as string);
 
   const { getSharedCart, saveCart } = useSmartCartStore();
-  const { setCart } = useCart();
+  const { cart: mainCart, setCart } = useCart();
 
   const [cart, setCart_] = useState<SavedSmartCart | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,7 +66,17 @@ export default function SharedCartPage() {
 
   function handleUseThisCart() {
     if (!cart) return;
-    setCart(cart.items.map((it) => ({ ...it.product, quantity: it.quantity })));
+    const newItemsMap = new Map(mainCart.map(item => [item.id, item]));
+    cart.items.forEach(it => {
+      const qty = it.quantity ?? 1;
+      if (newItemsMap.has(it.product.id)) {
+        const existing = newItemsMap.get(it.product.id)!;
+        newItemsMap.set(it.product.id, { ...existing, quantity: existing.quantity + qty });
+      } else {
+        newItemsMap.set(it.product.id, { ...it.product, quantity: qty });
+      }
+    });
+    setCart(Array.from(newItemsMap.values()));
   }
 
   async function handleSaveCopy() {

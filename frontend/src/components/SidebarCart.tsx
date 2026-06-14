@@ -50,21 +50,6 @@ export default function SidebarCart() {
               </button>
             </div>
 
-            {/* Cart Health Score */}
-            {cart.length > 0 && (
-              <div className="mx-4 mt-4 p-3 bg-[#FFF8E1] border border-[#FFE082] rounded flex items-start gap-2">
-                <Sparkles className="h-5 w-5 text-[#FF9900] flex-shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-[13px] font-bold text-[#0F1111]">Cart Health: 85%</p>
-                  <p className="text-[12px] text-gray-700 mt-0.5">
-                    You have {cart[0]?.name} but might need compatible accessories.
-                  </p>
-                  <button className="mt-1.5 text-[12px] text-[#007185] hover:text-[#C7511F] hover:underline font-medium">
-                    Add suggested items →
-                  </button>
-                </div>
-              </div>
-            )}
 
             {/* Items */}
             <div className="flex-1 overflow-y-auto px-4 py-3">

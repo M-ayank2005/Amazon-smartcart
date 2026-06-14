@@ -16,6 +16,8 @@ model User {
   password  String
   name      String?
   carts     Cart[]
+  orders    Order[]
+  addresses Address[]
 }
 
 model Category {
@@ -38,6 +40,7 @@ model Product {
   cartItems      CartItem[]
   reviews        Review[]
   smartCartItems SmartCartItem[]
+  orderItems     OrderItem[]
 }
 
 model Review {
@@ -93,4 +96,41 @@ model SmartCartItem {
   quantity    Int       @default(1)
   smartCart   SmartCart @relation(fields: [smartCartId], references: [id], onDelete: Cascade)
   product     Product   @relation(fields: [productId], references: [id])
+}
+
+// ─── Phase 5: Orders and User History ───────────────────────────────────────────
+
+model Order {
+  id        Int         @id @default(autoincrement())
+  userId    Int
+  user      User        @relation(fields: [userId], references: [id])
+  total           Float
+  status          String      @default("COMPLETED")
+  shippingAddress Json?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  items           OrderItem[]
+}
+
+model OrderItem {
+  id        Int     @id @default(autoincrement())
+  orderId   Int
+  productId Int
+  quantity  Int
+  price     Float
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+}
+
+model Address {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName  String
+  street    String
+  city      String
+  state     String
+  zipCode   String
+  phone     String
+  isDefault Boolean  @default(false)
 }

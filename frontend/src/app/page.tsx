@@ -5,13 +5,14 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useSearch } from '@/context/SearchContext';
+import { useAuth } from '@/context/AuthContext';
 import { getOwnerSessionId } from '@/types/smartcart';
 import SmartCartResults from '@/components/SmartCartResults';
 import VisualSearchModal from '@/components/VisualSearchModal';
 import ComparisonModal from '@/components/ComparisonModal';
 import ProductImage from '@/components/ProductImage';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
+
 
 /* ─── Hero Slides ─── */
 const heroSlides = [
@@ -56,7 +57,7 @@ const occasions = [
 ];
 
 export default function Home() {
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<import('@/context/SearchContext').Product[]>([]);
   const [isBuilding, setIsBuilding] = useState(false);
   const [activeOccasion, setActiveOccasion] = useState<string | null>(null);
   const { addToCart } = useCart();
@@ -65,7 +66,62 @@ export default function Home() {
   const [isVisualSearchOpen, setIsVisualSearchOpen] = useState(false);
   const [compareData, setCompareData] = useState<{isOpen: boolean, p1?: number, p2?: number}>({ isOpen: false });
   const [currentSlide, setCurrentSlide] = useState(0);
+
+  const [compareSelectMode, setCompareSelectMode] = useState(false);
+  const [selectedForCompare, setSelectedForCompare] = useState<import('@/context/SearchContext').Product | null>(null);
+
+  const handleCompareClick = (product: import('@/context/SearchContext').Product) => {
+    if (compareSelectMode && selectedForCompare) {
+      if (selectedForCompare.id === product.id) {
+        setCompareSelectMode(false);
+        setSelectedForCompare(null);
+      } else {
+        setCompareData({ isOpen: true, p1: selectedForCompare.id, p2: product.id });
+        setCompareSelectMode(false);
+        setSelectedForCompare(null);
+      }
+    } else {
+      setCompareSelectMode(true);
+      setSelectedForCompare(product);
+    }
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Pagination state
+  const [homePage, setHomePage] = useState(1);
+  const [searchPage, setSearchPage] = useState(1);
+  const ITEMS_PER_PAGE = 12; // Adjusted to 12 items per page for better grid layout
+
+  const { user, token } = useAuth();
+  const [recommendations, setRecommendations] = useState<import('@/context/SearchContext').Product[]>([]);
+  const [recommendationReasoning, setRecommendationReasoning] = useState('');
+
+  useEffect(() => {
+    if (user && token) {
+      fetch('http://localhost:5000/api/ai/recommendations', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.recommendations) {
+            setRecommendations(data.recommendations);
+            setRecommendationReasoning(data.reasoning);
+          }
+        })
+        .catch(err => console.error(err));
+    }
+  }, [user, token]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSearchPage(1);
+  }, [searchQuery]);
+
+  const paginatedSearchResults = searchResults ? searchResults.slice((searchPage - 1) * ITEMS_PER_PAGE, searchPage * ITEMS_PER_PAGE) : [];
+  const totalSearchPages = searchResults ? Math.ceil(searchResults.length / ITEMS_PER_PAGE) : 0;
+
+  const paginatedProducts = products.slice((homePage - 1) * ITEMS_PER_PAGE, homePage * ITEMS_PER_PAGE);
+  const totalHomePages = Math.ceil(products.length / ITEMS_PER_PAGE);
 
   useEffect(() => {
     fetch('http://localhost:5000/api/products')
@@ -158,7 +214,7 @@ export default function Home() {
               <p className="text-[13px] text-[#565959]">No products found. Try a different search term.</p>
             ) : (
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                {searchResults.map((product) => (
+                {paginatedSearchResults.map((product) => (
                   <div key={product.id} className="border border-gray-200 rounded-sm p-3 bg-white hover:shadow-md transition-shadow group/card flex flex-col">
                     {/* Image */}
                     <div className="relative aspect-square bg-white flex items-center justify-center p-2 mb-2">
@@ -199,14 +255,41 @@ export default function Home() {
                         Add to Cart
                       </button>
                       <button
-                        onClick={() => setCompareData({ isOpen: true, p1: product.id, p2: products[(products.indexOf(product) + 1) % Math.max(products.length, 1)].id })}
-                        className="w-full bg-[#FFA41C] hover:bg-[#FA8900] text-[#0F1111] text-[13px] font-medium py-2 rounded-full border border-[#FF8F00] shadow-sm transition-colors flex items-center justify-center gap-1"
+                        onClick={() => handleCompareClick(product)}
+                        className={`w-full text-[#0F1111] text-[13px] font-medium py-2 rounded-full border shadow-sm transition-colors flex items-center justify-center gap-1 ${
+                          compareSelectMode && selectedForCompare?.id !== product.id ? 'bg-[#FF9900] hover:bg-[#FA8900] border-[#FF8F00]' :
+                          compareSelectMode && selectedForCompare?.id === product.id ? 'bg-[#E3E6E6] hover:bg-[#D5D9D9] border-[#D5D9D9]' :
+                          'bg-[#FFA41C] hover:bg-[#FA8900] border-[#FF8F00]'
+                        }`}
                       >
-                        <Sparkles className="h-3.5 w-3.5" /> AI Compare
+                        <Sparkles className="h-3.5 w-3.5" /> 
+                        {compareSelectMode && selectedForCompare?.id !== product.id ? 'Compare with this' : 
+                         compareSelectMode && selectedForCompare?.id === product.id ? 'Cancel Compare' : 'AI Compare'}
                       </button>
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+            
+            {/* Search Pagination Controls */}
+            {totalSearchPages > 1 && (
+              <div className="flex justify-center items-center gap-4 mt-8">
+                <button
+                  onClick={() => { setSearchPage(p => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  disabled={searchPage === 1}
+                  className="p-2 border border-gray-300 rounded-md disabled:opacity-50 hover:bg-gray-50 transition-colors"
+                >
+                  <ChevronLeft className="h-5 w-5 text-gray-700" />
+                </button>
+                <span className="text-[14px] font-medium text-gray-700">Page {searchPage} of {totalSearchPages}</span>
+                <button
+                  onClick={() => { setSearchPage(p => Math.min(totalSearchPages, p + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  disabled={searchPage === totalSearchPages}
+                  className="p-2 border border-gray-300 rounded-md disabled:opacity-50 hover:bg-gray-50 transition-colors"
+                >
+                  <ChevronRight className="h-5 w-5 text-gray-700" />
+                </button>
               </div>
             )}
           </div>
@@ -270,7 +353,7 @@ export default function Home() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={panel.img} alt={panel.title} className="w-full h-[180px] object-cover" />
               </div>
-              <a href="/" className="text-[13px] text-[#007185] hover:text-[#C7511F] hover:underline">{panel.link}</a>
+              <Link href="/" className="text-[13px] text-[#007185] hover:text-[#C7511F] hover:underline">{panel.link}</Link>
             </div>
           ))}
         </div>
@@ -371,6 +454,51 @@ export default function Home() {
         </div>
       </div>
 
+      {/* ═══ RECOMMENDED FOR YOU (Auth only) ═══ */}
+      {user && recommendations.length > 0 && (
+        <div className="max-w-[1400px] mx-auto px-4 mt-6">
+          <div className="bg-white p-5 border-t-4 border-[#FF9900]">
+            <h2 className="text-[21px] font-bold mb-1 flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-[#FF9900]" />
+              Recommended for You
+            </h2>
+            <p className="text-[13px] text-gray-600 mb-4">{recommendationReasoning}</p>
+            
+            <div className="flex overflow-x-auto gap-4 scrollbar-hide pb-2" style={{ scrollbarWidth: 'none' }}>
+              {recommendations.map((product) => (
+                <div key={product.id} className="flex-shrink-0 w-[200px] group/card">
+                  <Link href={`/product/${product.id}`} className="relative w-full h-[200px] bg-white border border-gray-200 rounded-sm p-2 flex items-center justify-center overflow-hidden block">
+                    <ProductImage
+                      src={product.imageUrl}
+                      alt={product.name}
+                      className="max-w-full max-h-full object-contain group-hover/card:scale-105 transition-transform duration-200"
+                    />
+                  </Link>
+                  <div className="mt-2">
+                    <Link href={`/product/${product.id}`}>
+                      <h3 className="text-[13px] line-clamp-2 hover:text-[#C7511F] cursor-pointer leading-tight">{product.name}</h3>
+                    </Link>
+                    <div className="flex items-center gap-1 mt-1">
+                      {renderStars(product.rating)}
+                      <span className="text-[12px] text-[#007185]">{product.numReviews?.toLocaleString() || '1k+'}</span>
+                    </div>
+                    <div className="flex items-baseline gap-1 mt-1">
+                      <span className="text-[20px] font-medium">₹{product.price.toLocaleString()}</span>
+                    </div>
+                    <button
+                      onClick={() => addToCart(product as any)}
+                      className="w-full mt-2 bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[12px] py-1.5 rounded-full border border-[#FCD200]"
+                    >
+                      Add to Cart
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ═══ PRODUCT GRID ═══ */}
       <div className="max-w-[1400px] mx-auto px-4 mt-6">
         <div className="bg-white p-5">
@@ -385,7 +513,7 @@ export default function Home() {
                 </div>
               ))
             ) : (
-              products.map((product) => (
+              paginatedProducts.map((product) => (
                 <div 
                   key={product.id} 
                   className="border border-gray-200 rounded-sm p-3 bg-white hover:shadow-md transition-shadow group/card flex flex-col relative"
@@ -431,16 +559,43 @@ export default function Home() {
                       Add to Cart
                     </button>
                     <button
-                      onClick={() => setCompareData({ isOpen: true, p1: product.id, p2: products[(products.indexOf(product) + 1) % products.length].id })}
-                      className="w-full bg-[#FFA41C] hover:bg-[#FA8900] text-[#0F1111] text-[13px] font-medium py-2 rounded-full border border-[#FF8F00] shadow-sm transition-colors flex items-center justify-center gap-1"
+                      onClick={() => handleCompareClick(product)}
+                      className={`w-full text-[#0F1111] text-[13px] font-medium py-2 rounded-full border shadow-sm transition-colors flex items-center justify-center gap-1 ${
+                        compareSelectMode && selectedForCompare?.id !== product.id ? 'bg-[#FF9900] hover:bg-[#FA8900] border-[#FF8F00]' :
+                        compareSelectMode && selectedForCompare?.id === product.id ? 'bg-[#E3E6E6] hover:bg-[#D5D9D9] border-[#D5D9D9]' :
+                        'bg-[#FFA41C] hover:bg-[#FA8900] border-[#FF8F00]'
+                      }`}
                     >
-                      <Sparkles className="h-3.5 w-3.5" /> AI Compare
+                      <Sparkles className="h-3.5 w-3.5" /> 
+                      {compareSelectMode && selectedForCompare?.id !== product.id ? 'Compare with this' : 
+                       compareSelectMode && selectedForCompare?.id === product.id ? 'Cancel Compare' : 'AI Compare'}
                     </button>
                   </div>
                 </div>
               ))
             )}
           </div>
+
+          {/* Trending Products Pagination Controls */}
+          {totalHomePages > 1 && (
+            <div className="flex justify-center items-center gap-4 mt-8">
+              <button
+                onClick={() => setHomePage(p => Math.max(1, p - 1))}
+                disabled={homePage === 1}
+                className="p-2 border border-gray-300 rounded-md disabled:opacity-50 hover:bg-gray-50 transition-colors"
+              >
+                <ChevronLeft className="h-5 w-5 text-gray-700" />
+              </button>
+              <span className="text-[14px] font-medium text-gray-700">Page {homePage} of {totalHomePages}</span>
+              <button
+                onClick={() => setHomePage(p => Math.min(totalHomePages, p + 1))}
+                disabled={homePage === totalHomePages}
+                className="p-2 border border-gray-300 rounded-md disabled:opacity-50 hover:bg-gray-50 transition-colors"
+              >
+                <ChevronRight className="h-5 w-5 text-gray-700" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -448,6 +603,27 @@ export default function Home() {
       <div className="h-8"></div>
 
       </>
+      )}
+
+      {/* Sticky Compare Banner */}
+      {compareSelectMode && selectedForCompare && (
+        <div className="fixed bottom-0 left-0 right-0 bg-[#232F3E] text-white p-4 shadow-2xl z-50 flex items-center justify-between border-t-4 border-[#FFA41C]">
+          <div className="flex items-center gap-3 max-w-[1500px] mx-auto w-full">
+            <div className="bg-white p-1 rounded">
+              <ProductImage src={selectedForCompare.imageUrl} alt={selectedForCompare.name} className="w-12 h-12 object-contain" />
+            </div>
+            <div>
+              <h3 className="font-bold text-[15px]">Select another product to compare with:</h3>
+              <p className="text-[13px] text-gray-300 line-clamp-1">{selectedForCompare.name}</p>
+            </div>
+            <button 
+              onClick={() => { setCompareSelectMode(false); setSelectedForCompare(null); }}
+              className="ml-auto bg-[#37475A] hover:bg-[#485769] text-white px-5 py-2 rounded-lg text-[13px] font-bold transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Modals — always rendered (overlays) */}

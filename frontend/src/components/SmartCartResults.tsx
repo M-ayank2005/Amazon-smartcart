@@ -155,7 +155,7 @@ function CartOptionCard({
 
 export default function SmartCartResults() {
   const { smartCartResponse, searchQuery, clearSearch } = useSearch();
-  const { setCart } = useCart();
+  const { cart, setCart } = useCart();
   const { saveCart } = useSmartCartStore();
 
   const [selectedCartIndex, setSelectedCartIndex] = useState(0);
@@ -257,7 +257,17 @@ export default function SmartCartResults() {
   }
 
   function handleUseThisCart() {
-    setCart(activeCart.items.map((item) => ({ ...item, quantity: item.quantity ?? 1 })));
+    const newItemsMap = new Map(cart.map(item => [item.id, item]));
+    activeCart.items.forEach(item => {
+      const qty = item.quantity ?? 1;
+      if (newItemsMap.has(item.id)) {
+        const existing = newItemsMap.get(item.id)!;
+        newItemsMap.set(item.id, { ...existing, quantity: existing.quantity + qty });
+      } else {
+        newItemsMap.set(item.id, { ...item, quantity: qty });
+      }
+    });
+    setCart(Array.from(newItemsMap.values()));
   }
 
   async function handleSaveSmartCart() {
