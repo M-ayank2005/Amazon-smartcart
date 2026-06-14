@@ -513,26 +513,21 @@ export default function MyCartsPage() {
       )}
 
       {!loading && !error && carts.length === 0 && (
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#FFF9F2] to-[#F5F8FF] border border-[#E8E8E8] rounded-2xl p-14 text-center shadow-[0_8px_30px_rgb(0,0,0,0.04)] mt-6">
-          {/* Decorative background elements */}
-          <div className="absolute top-0 left-0 w-72 h-72 bg-gradient-to-br from-[#FF9900]/10 to-transparent rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2"></div>
-          <div className="absolute bottom-0 right-0 w-72 h-72 bg-gradient-to-tl from-[#00A8E1]/10 to-transparent rounded-full blur-3xl translate-x-1/2 translate-y-1/2"></div>
-          
-          <div className="relative z-10 flex flex-col items-center">
-            <div className="w-28 h-28 bg-white rounded-full shadow-lg flex items-center justify-center mb-8 relative">
-              <div className="absolute inset-0 border-4 border-[#FF9900]/20 rounded-full animate-ping opacity-75"></div>
-              <Sparkles className="h-12 w-12 text-[#FF9900] animate-[bounce_3s_infinite]" />
+        <div className="bg-white border border-gray-200 rounded-lg p-12 text-center shadow-sm mt-6">
+          <div className="flex flex-col items-center">
+            <div className="w-20 h-20 bg-[#FFF3E3] rounded-full flex items-center justify-center mb-6">
+              <Sparkles className="h-10 w-10 text-[#FF9900]" />
             </div>
-            <h2 className="text-[32px] font-extrabold text-[#0F1111] mb-3 tracking-tight">Your SmartCarts space is empty</h2>
-            <p className="text-[16px] text-[#565959] max-w-md mx-auto mb-10 leading-relaxed">
-              Let AI do the heavy lifting! Generate fully personalized, budget-friendly carts in seconds and save them here for later.
+            <h2 className="text-[22px] font-bold text-[#0F1111] mb-2">Your SmartCarts space is empty</h2>
+            <p className="text-[14px] text-[#565959] max-w-md mx-auto mb-8 leading-relaxed">
+              Generate personalized, budget-friendly carts with AI and save them here for later.
             </p>
-            <Link 
-              href="/" 
-              className="inline-flex items-center gap-2.5 bg-gradient-to-r from-[#FF9900] to-[#FFB03A] hover:from-[#F3A847] hover:to-[#FF9900] text-[#0F1111] text-[16px] font-bold py-4 px-10 rounded-full shadow-md transition-all hover:shadow-xl hover:-translate-y-1"
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[14px] font-bold py-2.5 px-8 rounded-full border border-[#FCD200] shadow-sm transition-colors"
             >
-              <Sparkles className="h-5 w-5" />
-              Try SmartCart AI Now
+              <Sparkles className="h-4 w-4" />
+              Try SmartCart AI
             </Link>
           </div>
         </div>

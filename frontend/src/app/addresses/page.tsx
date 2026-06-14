@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
 
 type Address = {
   id: number;
@@ -107,14 +108,21 @@ export default function AddressesPage() {
     }
   };
 
-  if (loading || fetching) return <div className="p-8">Loading...</div>;
+  if (loading || fetching) {
+    return (
+      <div className="max-w-5xl mx-auto px-4 py-20 flex flex-col items-center">
+        <Loader2 className="animate-spin h-8 w-8 text-[#FF9900] mb-3" />
+        <p className="text-[13px] text-[#565959]">Loading your addresses…</p>
+      </div>
+    );
+  }
   if (!user) return null;
 
   return (
     <div className="max-w-5xl mx-auto p-4 md:p-8">
       <div className="mb-6">
         <div className="text-[14px] text-[#565959] mb-2">
-          <Link href="/account" className="hover:underline text-[#007185]">Your Account</Link> › <span className="text-[#C45500]">Your Addresses</span>
+          <Link href="/" className="hover:underline text-[#007185]">Home</Link> › <span className="text-[#C45500]">Your Addresses</span>
         </div>
         <h1 className="text-3xl font-normal text-[#0F1111]">Your Addresses</h1>
       </div>

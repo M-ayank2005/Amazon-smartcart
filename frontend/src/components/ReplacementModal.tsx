@@ -112,7 +112,7 @@ export default function ReplacementModal({
             <Repeat className="h-5 w-5 text-[#FF9900]" />
             Replace &quot;{targetProduct.name}&quot;
           </h2>
-          <button onClick={onClose} className="p-1 hover:bg-white/10 rounded transition-colors">
+          <button onClick={onClose} aria-label="Close replacement picker" className="p-1 hover:bg-white/10 rounded transition-colors">
             <X className="h-5 w-5" />
           </button>
         </div>

@@ -360,7 +360,9 @@ function CheckoutInner() {
                         <div className="flex gap-2 overflow-x-auto pb-2">
                           {visibleSuggestions.slice(0, 3).map(s => (
                             <div key={s.product.id} className="border border-gray-200 rounded bg-white p-2 flex gap-2 w-[220px] flex-shrink-0">
-                              <img src={s.product.imageUrl || ''} alt="" className="w-10 h-10 object-contain" />
+                              <div className="w-10 h-10 flex-shrink-0 flex items-center justify-center">
+                                <ProductImage src={s.product.imageUrl} alt={s.product.name} className="max-w-full max-h-full object-contain" />
+                              </div>
                               <div className="flex-1 min-w-0">
                                 <div className="text-[11px] font-medium line-clamp-1">{s.product.name}</div>
                                 <div className="text-[11px] text-[#B12704] font-bold">₹{s.product.price.toLocaleString()}</div>

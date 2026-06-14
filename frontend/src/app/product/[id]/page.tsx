@@ -142,9 +142,9 @@ export default function ProductDetailsPage() {
           </div>
 
           {/* AI Insights Section */}
-          <div className="mb-6 rounded-lg border border-purple-200 overflow-hidden bg-gradient-to-br from-purple-50 to-white shadow-sm relative">
-            <div className="bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-2 flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-white" />
+          <div className="mb-6 rounded-lg border border-[#E3E6E6] overflow-hidden bg-white shadow-sm relative">
+            <div className="bg-[#232F3E] px-4 py-2 flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#FF9900]" />
               <span className="text-[14px] font-bold text-white">SmartCart AI Insights</span>
             </div>
             <div className="p-4">
@@ -179,8 +179,8 @@ export default function ProductDetailsPage() {
 
           {/* AI Alternative Suggestion */}
           {!isAlternativeLoading && alternativeData?.alternative && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 rounded-lg border border-orange-200 overflow-hidden bg-gradient-to-br from-orange-50 to-white shadow-sm relative cursor-pointer" onClick={() => router.push(`/product/${alternativeData.alternative.id}`)}>
-              <div className="bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2 flex items-center justify-between gap-2">
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 rounded-lg border border-[#FFE082] overflow-hidden bg-white shadow-sm relative cursor-pointer" onClick={() => router.push(`/product/${alternativeData.alternative.id}`)}>
+              <div className="bg-[#FF9900] px-4 py-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-white" />
                   <span className="text-[14px] font-bold text-white">SmartCart Suggests</span>
