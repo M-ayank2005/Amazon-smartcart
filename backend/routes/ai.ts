@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { GoogleGenAI } from '@google/genai';
 import { runSmartCartAgent } from '../lib/smartCartAgent';
 import { runCartHealth } from '../lib/cartHealth';
+import { authenticate, AuthRequest } from '../middleware/auth';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -76,47 +77,23 @@ Do NOT include any other text, explanation, or markdown. Just the JSON array.`;
 
 router.post('/visual-search', async (req, res) => {
   const { imageUrl } = req.body;
-  try {
-    const products = await prisma.product.findMany();
-    
-    const imageResp = await fetch(imageUrl);
-    const arrayBuffer = await imageResp.arrayBuffer();
-    const base64Data = Buffer.from(arrayBuffer).toString('base64');
-    
-    const prompt = `You are a Visual Shopping Assistant.
-Look at this image and identify the primary product or items the user wants to buy.
-Match them against this catalog and return ONLY a valid JSON array of product IDs that closely match or complement the visual intent. If nothing matches perfectly, suggest the closest alternatives.
-Catalog:
-${JSON.stringify(products.map(p => ({ id: p.id, name: p.name })))}
-`;
+  if (!imageUrl) {
+    return res.status(400).json({ error: 'Image URL is required' });
+  }
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [
-        {
-          inlineData: {
-            mimeType: imageResp.headers.get('content-type') || 'image/jpeg',
-            data: base64Data
-          }
-        },
-        prompt
-      ]
-    });
-    
-    let text = response.text || "[]";
-    text = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    
-    const productIds = JSON.parse(text);
-    
-    const cartItems = await prisma.product.findMany({
-      where: { id: { in: productIds } }
-    });
-    
-    res.json({ items: cartItems });
+  try {
+    // Instead of a single array of items, we run the full SmartCart Agent
+    // with an empty text prompt and the imageUrl. The AI will extract the goal from the image.
+    const result = await runSmartCartAgent(
+      "Visual Search Request", // generic prompt, image will provide context
+      undefined,
+      undefined,
+      imageUrl
+    );
+    res.json(result);
   } catch (error) {
     console.error(error);
-    // Fallback: return no items if API fails
-    res.json({ items: [] });
+    res.status(500).json({ error: 'Failed to process visual search' });
   }
 });
 
@@ -313,11 +290,123 @@ router.post('/cart-health', async (req, res) => {
   try {
     const result = await runCartHealth(items);
     res.json(result);
-  } catch (error) {
+  } catch (error: any) {
     // Only unexpected backend/DB failures reach here. Gemini failures are handled
     // gracefully inside runCartHealth and never throw.
     console.error('Cart-health error:', error);
-    res.status(500).json({ error: 'Failed to run cart health check' });
+    res.status(500).json({ error: error.message || 'Failed to analyze cart health' });
+  }
+});
+
+// ── Personalised recommendations based on Order History ──
+router.get('/recommendations', authenticate, async (req: AuthRequest, res) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const pastOrders = await prisma.order.findMany({
+      where: { userId: req.user.id },
+      include: {
+        items: {
+          include: { product: true }
+        }
+      }
+    });
+
+    const pastProductIds = new Set<number>();
+    const pastProductNames: string[] = [];
+
+    pastOrders.forEach(order => {
+      order.items.forEach(item => {
+        pastProductIds.add(item.productId);
+        pastProductNames.push(item.product.name);
+      });
+    });
+
+    const allProducts = await prisma.product.findMany({ include: { category: true } });
+
+    if (pastProductNames.length === 0) {
+      // Fallback: Suggest some top-rated trending products
+      const fallbackProducts = [...allProducts]
+        .sort((a, b) => b.rating - a.rating)
+        .slice(0, 6);
+      
+      return res.json({ 
+        recommendations: fallbackProducts, 
+        reasoning: 'Trending products to get you started on your smart shopping journey.' 
+      });
+    }
+
+    const availableCatalog = allProducts.filter(p => !pastProductIds.has(p.id));
+
+    if (availableCatalog.length === 0) {
+      return res.json({ recommendations: [], reasoning: 'You have bought everything in our catalog!' });
+    }
+
+    const catalogMini = availableCatalog.map(p => ({
+      id: p.id,
+      name: p.name,
+      category: p.category?.name
+    }));
+
+    const systemPrompt = `You are an AI personal shopper for Amazon.
+The user has previously purchased these items:
+${JSON.stringify(pastProductNames, null, 2)}
+
+Here is the catalog of items the user has NEVER purchased:
+${JSON.stringify(catalogMini, null, 2)}
+
+YOUR TASK:
+Recommend up to 6 items from the catalog that the user would likely want to buy NEXT based on their purchase history.
+Think about complementary products, upgrades, or items commonly bought together with their past purchases.
+
+CRITICAL INSTRUCTION:
+Return ONLY a raw JSON object (NO Markdown, NO formatting, NO backticks) with this exact schema:
+{
+  "recommendedProductIds": [id1, id2, ...],
+  "reasoning": "A short, friendly sentence explaining why these items were picked."
+}
+Do NOT include any extra text.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: systemPrompt,
+    });
+
+    let text = response.text || "{}";
+    text = text.replace(/```json/g, '').replace(/```/g, '').trim();
+
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = { recommendedProductIds: [], reasoning: "We thought you might like these!" };
+    }
+
+    const recIds = Array.isArray(parsed.recommendedProductIds) ? parsed.recommendedProductIds : [];
+    
+    // Fetch full product details for recommended IDs
+    const recommendations = allProducts.filter(p => recIds.includes(p.id));
+
+    res.json({
+      recommendations,
+      reasoning: parsed.reasoning || "Picked just for you."
+    });
+
+  } catch (error) {
+    console.error('Recommendations error:', error);
+    try {
+      const allProducts = await prisma.product.findMany({ include: { category: true } });
+      const fallbackProducts = [...allProducts]
+        .sort((a, b) => b.rating - a.rating)
+        .slice(0, 6);
+      
+      return res.json({ 
+        recommendations: fallbackProducts, 
+        reasoning: 'Trending products to get you started on your smart shopping journey.' 
+      });
+    } catch (_) {
+      return res.status(500).json({ error: 'Failed to generate recommendations' });
+    }
   }
 });
 

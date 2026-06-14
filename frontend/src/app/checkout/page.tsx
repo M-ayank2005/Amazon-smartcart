@@ -2,12 +2,13 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ShoppingCart, Minus, Plus, Trash2, Loader2, Sparkles, CheckCircle2,
-  AlertCircle, Info, Star, X, Plus as PlusIcon, Package,
+  AlertCircle, Info, Star, X, Plus as PlusIcon, Package, MapPin, CreditCard
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
+import { useAuth } from '@/context/AuthContext';
 import ProductImage from '@/components/ProductImage';
 import type { CartHealthResponse, CartHealthSuggestion, CartHealthProduct } from '@/types/smartcart';
 
@@ -19,6 +20,17 @@ type CheckoutItem = {
   product: CheckoutProduct;
   quantity: number;
   sources: string[];
+};
+
+type Address = {
+  id: number;
+  fullName: string;
+  street: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  phone: string;
+  isDefault: boolean;
 };
 
 function Stars({ rating }: { rating: number }) {
@@ -40,9 +52,44 @@ function Stars({ rating }: { rating: number }) {
 
 function CheckoutInner() {
   const searchParams = useSearchParams();
-  const { cart, updateQuantity, removeFromCart, clearCart } = useCart();
+  const router = useRouter();
+  const { cart, updateQuantity, removeFromCart, clearCart, addToCart } = useCart();
+  const { user, token, loading: authLoading } = useAuth();
 
-  // Map CartContext state to checkout items format
+  const [step, setStep] = useState<1 | 2 | 3>(1); // 1: Address, 2: Payment, 3: Review
+  
+  // Addresses State
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [addressesLoading, setAddressesLoading] = useState(true);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.push('/login');
+    } else if (user && token) {
+      fetchAddresses();
+    }
+  }, [user, authLoading, token, router]);
+
+  const fetchAddresses = async () => {
+    try {
+      const res = await fetch(`${API}/api/addresses`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAddresses(data);
+        const def = data.find((a: Address) => a.isDefault);
+        if (def) setSelectedAddressId(def.id);
+        else if (data.length > 0) setSelectedAddressId(data[0].id);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAddressesLoading(false);
+    }
+  };
+
   const items = useMemo(() => {
     return cart.map((it) => ({
       product: it as CheckoutProduct,
@@ -51,9 +98,9 @@ function CheckoutInner() {
     }));
   }, [cart]);
 
-  const initialized = useRef(true); // Cart is always initialized via context
+  const initialized = useRef(true);
 
-  // ── AI cart-health ───────────────────────────────────────────────────────────
+  // AI cart-health
   const [health, setHealth] = useState<CartHealthResponse | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
   const [healthError, setHealthError] = useState('');
@@ -78,7 +125,6 @@ function CheckoutInner() {
         const data: CartHealthResponse = await res.json();
         setHealth(data);
       } catch (e: any) {
-        // Never block checkout — show a soft warning
         setHealthError('SmartCart AI health check is unavailable right now.');
       } finally {
         setHealthLoading(false);
@@ -86,7 +132,6 @@ function CheckoutInner() {
     })();
   }, [items]);
 
-  // ── Checkout-only edits ──────────────────────────────────────────────────────
   function incQty(pid: number) {
     const item = cart.find((it) => it.id === pid);
     if (item) updateQuantity(pid, item.quantity + 1);
@@ -99,44 +144,63 @@ function CheckoutInner() {
     removeFromCart(pid);
   }
 
-  const { addToCart } = useCart();
   function addSuggestion(s: CartHealthSuggestion) {
     addToCart(s.product as any, 1);
-    setIgnoredIds((prev) => [...prev, s.product.id]); // hide from suggestions list
+    setIgnoredIds((prev) => [...prev, s.product.id]);
   }
   function ignoreSuggestion(pid: number) {
     setIgnoredIds((prev) => [...prev, pid]);
   }
 
-  // ── Totals ───────────────────────────────────────────────────────────────────
   const totalQty = items.reduce((a, it) => a + it.quantity, 0);
   const subtotal = items.reduce((a, it) => a + it.product.price * it.quantity, 0);
 
-  // ── Place order (demo) ─────────────────────────────────────────────────────────
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [placing, setPlacing] = useState(false);
 
-  // Placing the order "resolves" (removes) the checked-out saved carts.
-  // Placing the order clears the Main Cart
   async function handlePlaceOrder() {
-    if (items.length === 0 || placing) return;
+    if (items.length === 0 || placing || !selectedAddressId) return;
     setPlacing(true);
-    clearCart();
-    setPlacing(false);
-    setOrderPlaced(true);
+
+    const address = addresses.find(a => a.id === selectedAddressId);
+    
+    try {
+      const res = await fetch(`${API}/api/orders/checkout`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          items: items.map(it => ({ productId: it.product.id, quantity: it.quantity, price: it.product.price })),
+          total: subtotal,
+          shippingAddress: address
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error('Failed to place order');
+      }
+
+      clearCart();
+      setOrderPlaced(true);
+    } catch (err) {
+      console.error(err);
+      alert('Error placing order. Please try again.');
+    } finally {
+      setPlacing(false);
+    }
   }
 
-  // Visible (non-ignored, not-yet-in-cart) suggestions
   const visibleSuggestions = (health?.suggestions ?? []).filter(
     (s) => !ignoredIds.includes(s.product.id) && !items.some((it) => it.product.id === s.product.id)
   );
 
-  // ── Loading / empty states ─────────────────────────────────────────────────────
-  if (false) { // No longer need loading state since cart context is sync
+  if (authLoading || (!user && !authLoading)) {
     return (
       <div className="max-w-[1100px] mx-auto px-4 py-20 flex flex-col items-center">
         <Loader2 className="animate-spin h-8 w-8 text-[#FF9900] mb-3" />
-        <p className="text-[13px] text-[#565959]">Loading your checkout…</p>
+        <p className="text-[13px] text-[#565959]">Checking authentication…</p>
       </div>
     );
   }
@@ -157,227 +221,234 @@ function CheckoutInner() {
   }
 
   return (
-    <div className="max-w-[1400px] mx-auto px-4 py-6 text-[#0F1111]">
-      {/* Breadcrumb */}
-      <div className="text-[12px] text-[#565959] mb-4">
-        <Link href="/" className="text-[#007185] hover:text-[#C7511F] hover:underline">Home</Link>
-        <span className="mx-1">›</span>
-        <Link href="/my-carts" className="text-[#007185] hover:text-[#C7511F] hover:underline">My SmartCarts</Link>
-        <span className="mx-1">›</span>
-        <span>Checkout</span>
-      </div>
+    <div className="max-w-[1100px] mx-auto px-4 py-6 text-[#0F1111] grid lg:grid-cols-3 gap-6">
+      
+      <div className="lg:col-span-2 space-y-4">
+        <h1 className="text-[28px] font-normal mb-4">Checkout</h1>
 
-      <h1 className="text-[24px] font-bold flex items-center gap-2 mb-1">
-        <ShoppingCart className="h-6 w-6 text-[#232F3E]" />
-        Main Checkout Cart
-      </h1>
-      <p className="text-[13px] text-[#565959] mb-5">
-        Ready to place your order? Review your items below.
-      </p>
-
-      <div className="grid lg:grid-cols-3 gap-6 items-start">
-        {/* ── Left: health + items ── */}
-        <div className="lg:col-span-2 space-y-4">
-
-          {/* SmartCart AI Health */}
-          <div className="bg-white border border-gray-200 rounded-lg p-5">
-            <h2 className="text-[16px] font-bold flex items-center gap-2 mb-3">
-              <Sparkles className="h-5 w-5 text-[#FF9900]" />
-              SmartCart AI — Cart Health Check
+        {/* STEP 1: ADDRESS */}
+        <div className={`border border-gray-200 rounded-lg p-5 bg-white ${step === 1 ? 'shadow-sm border-[#007185]' : ''}`}>
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-[18px] font-bold flex items-center gap-2">
+              <span className="text-[#C45500] text-[16px]">1</span> Shipping address
             </h2>
-
-            {healthLoading && (
-              <div className="flex items-center gap-2 text-[13px] text-[#565959] py-4">
-                <Loader2 className="animate-spin h-4 w-4" /> Analyzing your checkout cart…
-              </div>
-            )}
-
-            {!healthLoading && healthError && (
-              <div className="bg-[#FFF8E1] border border-[#FFE082] rounded p-3 text-[13px] text-[#0F1111] flex items-start gap-2">
-                <AlertCircle className="h-4 w-4 text-[#FF9900] flex-shrink-0 mt-0.5" />
-                {healthError} You can still place your order.
-              </div>
-            )}
-
-            {!healthLoading && !healthError && health && (
-              <>
-                {/* Score + summary */}
-                <div className="flex items-center gap-4 mb-3">
-                  <div className={`text-[28px] font-bold ${health.healthScore >= 80 ? 'text-[#007600]' : health.healthScore >= 50 ? 'text-[#C47D00]' : 'text-[#CC0C39]'}`}>
-                    {health.healthScore}%
-                  </div>
-                  <p className="text-[13px] text-[#565959] flex-1">{health.summary}</p>
-                </div>
-
-                {/* Backend warnings */}
-                {health.warnings?.length > 0 && (
-                  <div className="bg-[#FFF8E1] border border-[#FFE082] rounded p-2.5 mb-3 text-[12px] text-[#0F1111]">
-                    {health.warnings.map((w, i) => <p key={i}>{w}</p>)}
-                  </div>
-                )}
-
-                {/* Suggestions */}
-                {visibleSuggestions.length > 0 ? (
-                  <div className="space-y-2">
-                    <p className="text-[13px] font-bold text-[#0F1111]">Frequently bought together — you might be missing:</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {visibleSuggestions.map((s) => (
-                        <div key={s.product.id} className="border border-gray-200 rounded-lg p-3 flex gap-3">
-                          <div className="w-[64px] h-[64px] flex-shrink-0 border border-gray-200 rounded p-1 flex items-center justify-center bg-white">
-                            <ProductImage src={s.product.imageUrl} alt={s.product.name} className="max-w-full max-h-full object-contain" />
-                          </div>
-                          <div className="flex-1 min-w-0 flex flex-col">
-                            <h4 className="text-[13px] font-medium text-[#0F1111] line-clamp-2 leading-snug">{s.product.name}</h4>
-                            <div className="flex items-center gap-1 mt-0.5">
-                              <Stars rating={s.product.rating} />
-                              <span className="text-[11px] text-[#007185]">{s.product.numReviews?.toLocaleString()}</span>
-                            </div>
-                            <div className="text-[15px] font-bold text-[#0F1111] mt-0.5">₹{s.product.price.toLocaleString()}</div>
-                            <p className="text-[11px] text-[#565959] mt-0.5 line-clamp-2">{s.reason}</p>
-                            <div className="flex items-center gap-2 mt-2">
-                              <button
-                                onClick={() => addSuggestion(s)}
-                                className="flex items-center gap-1 text-[12px] font-medium bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] border border-[#FCD200] rounded-full py-1 px-3 transition-colors"
-                              >
-                                <PlusIcon className="h-3.5 w-3.5" /> Add to checkout
-                              </button>
-                              <button
-                                onClick={() => ignoreSuggestion(s.product.id)}
-                                className="flex items-center gap-1 text-[12px] text-[#565959] hover:text-[#CC0C39] rounded-full py-1 px-2 transition-colors"
-                              >
-                                <X className="h-3.5 w-3.5" /> Ignore
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-[13px] text-[#007600] flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4" /> Your checkout cart looks complete.
-                  </p>
-                )}
-
-                {/* Missing catalog needs */}
-                {health.missingCatalogNeeds?.length > 0 && (
-                  <div className="mt-3 bg-[#E3F2FD] border border-[#90CAF9] rounded p-2.5 flex items-start gap-2">
-                    <Info className="h-4 w-4 text-[#1565C0] flex-shrink-0 mt-0.5" />
-                    <p className="text-[12px] text-[#0F1111]">
-                      <span className="font-bold text-[#1565C0]">Not in our catalog yet: </span>
-                      {health.missingCatalogNeeds.join(', ')}
-                    </p>
-                  </div>
-                )}
-              </>
+            {step > 1 && (
+              <button onClick={() => setStep(1)} className="text-[#007185] hover:underline hover:text-[#C7511F] text-[13px]">Change</button>
             )}
           </div>
-
-          {/* Checkout items */}
-          <div className="bg-white border border-gray-200 rounded-lg p-5">
-            <h2 className="text-[16px] font-bold mb-4">Items ({totalQty})</h2>
-            {items.length === 0 ? (
-              <div className="py-10 text-center">
-                <p className="text-[15px] font-bold mb-1">Your checkout cart is empty</p>
-                <Link href="/my-carts" className="text-[13px] text-[#007185] hover:underline">← Back to My SmartCarts</Link>
-              </div>
-            ) : (
-              <div className="divide-y divide-gray-100">
-                {items.map((it) => (
-                  <div key={it.product.id} className="flex flex-col sm:flex-row sm:items-center gap-3 py-3">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <div className="w-[64px] h-[64px] flex-shrink-0 border border-gray-200 rounded p-1 flex items-center justify-center bg-white">
-                        <ProductImage src={it.product.imageUrl} alt={it.product.name} className="max-w-full max-h-full object-contain" />
+          
+          {step === 1 ? (
+            <div className="pl-6">
+              {addressesLoading ? (
+                <Loader2 className="h-5 w-5 animate-spin text-gray-500" />
+              ) : addresses.length === 0 ? (
+                <div className="text-[13px]">
+                  <p className="mb-3">You have no saved addresses.</p>
+                  <Link href="/addresses" className="text-[#007185] hover:underline hover:text-[#C7511F]">
+                    Add a new address
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {addresses.map(addr => (
+                    <label key={addr.id} className="flex gap-3 items-start p-3 border border-transparent hover:bg-gray-50 rounded cursor-pointer">
+                      <input 
+                        type="radio" 
+                        name="address" 
+                        checked={selectedAddressId === addr.id}
+                        onChange={() => setSelectedAddressId(addr.id)}
+                        className="mt-1"
+                      />
+                      <div className="text-[14px]">
+                        <span className="font-bold">{addr.fullName}</span> {addr.street}, {addr.city}, {addr.state} {addr.zipCode}
+                        <div className="text-[12px] text-[#565959] mt-1">
+                          <Link href="/addresses" className="text-[#007185] hover:underline hover:text-[#C7511F]">Edit address</Link>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-[13px] text-[#0F1111] line-clamp-2 leading-snug">{it.product.name}</p>
-                        <p className="text-[12px] text-[#565959]">₹{it.product.price.toLocaleString()} each</p>
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {it.sources.map((src, i) => (
-                            <span key={i} className="text-[10px] bg-[#F0F2F2] text-[#565959] rounded-full px-2 py-0.5">{src}</span>
+                    </label>
+                  ))}
+                  <div className="mt-4">
+                    <button 
+                      onClick={() => setStep(2)}
+                      disabled={!selectedAddressId}
+                      className="bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] py-1.5 px-4 rounded-full border border-[#FCD200] disabled:opacity-50"
+                    >
+                      Use this address
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="pl-6 text-[14px]">
+              {addresses.find(a => a.id === selectedAddressId)?.fullName}<br/>
+              {addresses.find(a => a.id === selectedAddressId)?.street}, {addresses.find(a => a.id === selectedAddressId)?.city}
+            </div>
+          )}
+        </div>
+
+        {/* STEP 2: PAYMENT */}
+        <div className={`border border-gray-200 rounded-lg p-5 bg-white ${step === 2 ? 'shadow-sm border-[#007185]' : ''}`}>
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-[18px] font-bold flex items-center gap-2">
+              <span className={step > 1 ? "text-[#C45500] text-[16px]" : "text-gray-400 text-[16px]"}>2</span> Payment method
+            </h2>
+            {step > 2 && (
+              <button onClick={() => setStep(2)} className="text-[#007185] hover:underline hover:text-[#C7511F] text-[13px]">Change</button>
+            )}
+          </div>
+          
+          {step === 2 && (
+            <div className="pl-6 space-y-4">
+              <label className="flex gap-3 items-start p-3 border border-[#D5D9D9] bg-[#F3F8F9] rounded cursor-pointer">
+                <input type="radio" checked readOnly className="mt-1" />
+                <div className="text-[14px]">
+                  <span className="font-bold">Pay on Delivery (Cash/UPI)</span>
+                  <div className="text-[13px] text-[#565959] mt-1">
+                    Pay at your doorstep. We are currently accepting only POD for this region.
+                  </div>
+                </div>
+              </label>
+
+              <div className="mt-4">
+                <button 
+                  onClick={() => setStep(3)}
+                  className="bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] py-1.5 px-4 rounded-full border border-[#FCD200]"
+                >
+                  Use this payment method
+                </button>
+              </div>
+            </div>
+          )}
+          
+          {step > 2 && (
+            <div className="pl-6 text-[14px]">
+              Pay on Delivery (Cash/UPI)
+            </div>
+          )}
+        </div>
+
+        {/* STEP 3: REVIEW ITEMS */}
+        <div className={`border border-gray-200 rounded-lg p-5 bg-white ${step === 3 ? 'shadow-sm border-[#007185]' : ''}`}>
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-[18px] font-bold flex items-center gap-2">
+              <span className={step === 3 ? "text-[#C45500] text-[16px]" : "text-gray-400 text-[16px]"}>3</span> Review items and delivery
+            </h2>
+          </div>
+          
+          {step === 3 && (
+            <div className="pl-6">
+              
+              {/* SmartCart AI Health */}
+              <div className="bg-[#F8FBFA] border border-[#D5D9D9] rounded-lg p-4 mb-6">
+                <h3 className="text-[15px] font-bold flex items-center gap-2 mb-2">
+                  <Sparkles className="h-4 w-4 text-[#FF9900]" />
+                  SmartCart AI — Cart Health Check
+                </h3>
+                {healthLoading && <Loader2 className="animate-spin h-4 w-4 text-gray-500" />}
+                {!healthLoading && health && (
+                  <>
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className={`font-bold ${health.healthScore >= 80 ? 'text-[#007600]' : health.healthScore >= 50 ? 'text-[#C47D00]' : 'text-[#CC0C39]'}`}>
+                        {health.healthScore}% Match
+                      </div>
+                      <p className="text-[13px] text-[#565959]">{health.summary}</p>
+                    </div>
+                    {visibleSuggestions.length > 0 && (
+                      <div className="mt-3">
+                        <p className="text-[12px] font-bold mb-2">Consider adding before checkout:</p>
+                        <div className="flex gap-2 overflow-x-auto pb-2">
+                          {visibleSuggestions.slice(0, 3).map(s => (
+                            <div key={s.product.id} className="border border-gray-200 rounded bg-white p-2 flex gap-2 w-[220px] flex-shrink-0">
+                              <img src={s.product.imageUrl || ''} alt="" className="w-10 h-10 object-contain" />
+                              <div className="flex-1 min-w-0">
+                                <div className="text-[11px] font-medium line-clamp-1">{s.product.name}</div>
+                                <div className="text-[11px] text-[#B12704] font-bold">₹{s.product.price.toLocaleString()}</div>
+                                <button onClick={() => addSuggestion(s)} className="mt-1 text-[10px] bg-[#FFD814] px-2 py-0.5 rounded-full border border-[#FCD200]">Add</button>
+                              </div>
+                            </div>
                           ))}
                         </div>
                       </div>
-                    </div>
+                    )}
+                  </>
+                )}
+              </div>
 
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center border border-[#D5D9D9] rounded-lg overflow-hidden bg-[#F0F2F2]">
-                        <button onClick={() => decQty(it.product.id)} className="px-2.5 py-1 hover:bg-[#D5D9D9] text-[#0F1111] transition-colors" aria-label="Decrease quantity">
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="px-3 py-1 text-[13px] font-medium bg-white border-x border-[#D5D9D9] min-w-[36px] text-center">{it.quantity}</span>
-                        <button onClick={() => incQty(it.product.id)} className="px-2.5 py-1 hover:bg-[#D5D9D9] text-[#0F1111] transition-colors" aria-label="Increase quantity">
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
+              {/* Items List */}
+              <div className="space-y-4">
+                <h3 className="font-bold text-[15px] text-[#007600]">Delivery: Free</h3>
+                <div className="divide-y divide-gray-100 border border-gray-200 rounded-lg">
+                  {items.map((it) => (
+                    <div key={it.product.id} className="flex gap-4 p-4 bg-white">
+                      <div className="w-20 h-20 flex-shrink-0 flex items-center justify-center">
+                        <ProductImage src={it.product.imageUrl} alt={it.product.name} className="max-w-full max-h-full object-contain" />
                       </div>
-                      <div className="text-[14px] font-bold text-[#0F1111] min-w-[80px] text-right">
-                        ₹{(it.product.price * it.quantity).toLocaleString()}
+                      <div className="flex-1">
+                        <p className="text-[14px] font-bold text-[#0F1111] leading-snug">{it.product.name}</p>
+                        <p className="text-[15px] font-bold text-[#B12704] mt-1">₹{it.product.price.toLocaleString()}</p>
+                        <div className="flex items-center gap-4 mt-2">
+                          <div className="flex items-center border border-[#D5D9D9] rounded bg-[#F0F2F2] shadow-sm">
+                            <button onClick={() => decQty(it.product.id)} className="px-2 hover:bg-[#D5D9D9]"><Minus className="h-3 w-3" /></button>
+                            <span className="px-2 text-[13px] bg-white border-x border-[#D5D9D9]">{it.quantity}</span>
+                            <button onClick={() => incQty(it.product.id)} className="px-2 hover:bg-[#D5D9D9]"><Plus className="h-3 w-3" /></button>
+                          </div>
+                          <button onClick={() => removeItem(it.product.id)} className="text-[12px] text-[#007185] hover:underline hover:text-[#C7511F]">Delete</button>
+                        </div>
                       </div>
-                      <button onClick={() => removeItem(it.product.id)} className="flex items-center gap-1 text-[12px] text-[#CC0C39] hover:bg-[#FFF8F8] border border-[#FFCDD2] rounded-full py-1.5 px-3 transition-colors">
-                        <Trash2 className="h-3.5 w-3.5" /> Remove
-                      </button>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ── Right: order summary ── */}
-        <div className="lg:sticky lg:top-4">
-          <div className="bg-white border border-gray-200 rounded-lg p-5">
-            <h3 className="text-[15px] font-bold mb-4">Order Summary</h3>
-            <div className="space-y-2 text-[13px]">
-              <div className="flex justify-between text-[#565959]">
-                <span>Items in Main Cart</span>
-                <span className="text-[#0F1111] font-medium">{totalQty}</span>
-              </div>
-              <div className="flex justify-between text-[#565959]">
-                <span>Items subtotal</span>
-                <span className="text-[#0F1111] font-medium">₹{subtotal.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between text-[#565959]">
-                <span>Delivery</span>
-                <span className="text-[#007600] font-medium">FREE</span>
-              </div>
-              <div className="pt-3 mt-3 border-t border-gray-200 flex justify-between">
-                <span className="text-[15px] font-bold">Order Total</span>
-                <span className="text-[21px] font-bold text-[#0F1111]">₹{subtotal.toLocaleString()}</span>
+                  ))}
+                </div>
               </div>
             </div>
+          )}
+        </div>
 
-            <button
-              onClick={handlePlaceOrder}
-              disabled={items.length === 0 || placing}
-              className="w-full mt-4 bg-[#FFD814] hover:bg-[#F7CA00] disabled:opacity-50 text-[#0F1111] text-[14px] font-bold py-2.5 rounded-full border border-[#FCD200] shadow-sm transition-colors flex items-center justify-center gap-2"
-            >
-              {placing ? <><Loader2 className="h-4 w-4 animate-spin" /> Placing order…</> : 'Place Order'}
-            </button>
-            <p className="text-[11px] text-[#565959] text-center mt-2">Demo checkout — no real payment is taken.</p>
+      </div>
+
+      {/* ── Right: Place Order Summary ── */}
+      <div className="lg:sticky lg:top-4">
+        <div className="bg-white border border-gray-200 rounded-lg p-5">
+          <button
+            onClick={handlePlaceOrder}
+            disabled={step !== 3 || items.length === 0 || placing}
+            className="w-full bg-[#FFD814] hover:bg-[#F7CA00] disabled:opacity-50 text-[#0F1111] text-[13px] py-2 rounded-full border border-[#FCD200] shadow-sm transition-colors mb-4"
+          >
+            {placing ? 'Placing order...' : 'Place your order'}
+          </button>
+          
+          <h3 className="text-[15px] font-bold mb-3">Order Summary</h3>
+          <div className="space-y-1 text-[13px]">
+            <div className="flex justify-between text-[#0F1111]">
+              <span>Items:</span>
+              <span>₹{subtotal.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-[#0F1111]">
+              <span>Delivery:</span>
+              <span>₹0</span>
+            </div>
+            <div className="pt-2 mt-2 border-t border-gray-200 flex justify-between">
+              <span className="text-[16px] font-bold text-[#B12704]">Order Total:</span>
+              <span className="text-[16px] font-bold text-[#B12704]">₹{subtotal.toLocaleString()}</span>
+            </div>
           </div>
         </div>
       </div>
 
       {/* ── Order placed modal ── */}
       {orderPlaced && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setOrderPlaced(false)} />
-          <div className="relative bg-white rounded-lg shadow-2xl z-10 w-full max-w-md p-6 text-center">
-            <CheckCircle2 className="h-14 w-14 text-[#007600] mx-auto mb-3" />
-            <h2 className="text-[20px] font-bold mb-1">Order placed successfully</h2>
-            <p className="text-[13px] text-[#565959] mb-1">Demo checkout complete.</p>
-            <p className="text-[13px] text-[#565959] mb-1">
-              {totalQty} item{totalQty !== 1 ? 's' : ''} · ₹{subtotal.toLocaleString()}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-white rounded-lg shadow-2xl w-full max-w-md p-8 text-center animate-in fade-in zoom-in duration-200">
+            <CheckCircle2 className="h-16 w-16 text-[#007600] mx-auto mb-4" />
+            <h2 className="text-[22px] font-bold mb-2">Order placed, thank you!</h2>
+            <p className="text-[14px] text-[#565959] mb-6">
+              Confirmation will be sent to your email.
             </p>
-            <p className="text-[12px] text-[#565959] mb-5">
-              Your Main Cart has been cleared.
-            </p>
-            <div className="flex flex-col gap-2">
-              <Link href="/my-carts" className="bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] font-bold py-2.5 rounded-full border border-[#FCD200] transition-colors">
-                Back to My SmartCarts
+            <div className="flex flex-col gap-3">
+              <Link href="/orders" className="bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] py-2 rounded-full border border-[#FCD200] transition-colors block w-full">
+                Review or edit your recent orders
               </Link>
-              <Link href="/" className="text-[13px] text-[#007185] hover:text-[#C7511F] hover:underline py-1">
+              <Link href="/" className="text-[13px] text-[#007185] hover:text-[#C7511F] hover:underline py-1 block">
                 Continue shopping
               </Link>
             </div>

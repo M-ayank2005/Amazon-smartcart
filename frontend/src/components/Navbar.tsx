@@ -6,6 +6,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useCart } from '@/context/CartContext';
 import { useSearch } from '@/context/SearchContext';
 import { useSmartCartStore } from '@/context/SmartCartStore';
+import { useAuth } from '@/context/AuthContext';
 import { getOwnerSessionId } from '@/types/smartcart';
 
 const CATEGORIES = ['All', '✨ AI Smart', 'Electronics', 'Gaming', 'Home & Kitchen', 'Books', 'Fashion'];
@@ -19,6 +20,7 @@ export default function Navbar() {
   const { setCart, cart, setSidebarOpen } = useCart();
   const { setSearchResults, setSmartCartResponse, setSearchQuery, clearSearch } = useSearch();
   const { carts: savedCarts } = useSmartCartStore();
+  const { user, logout } = useAuth();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Derive search mode from selected category
@@ -183,18 +185,43 @@ export default function Navbar() {
             <ChevronDown className="h-3 w-3 ml-0.5 text-[#999]" />
           </div>
 
-          {/* Account */}
-          <div className="px-2 py-1 border border-transparent hover:border-white rounded-sm cursor-pointer">
-            <div className="text-[11px] text-[#CCC] leading-none whitespace-nowrap">Hello, sign in</div>
-            <div className="text-[13px] font-bold leading-tight flex items-center whitespace-nowrap">
-              Account & Lists <ChevronDown className="h-3 w-3 ml-0.5 text-[#999]" />
-            </div>
-          </div>
+          {/* Account & Orders */}
+          <div className="flex items-center gap-1 xl:gap-2 h-full">
+            {user ? (
+              <div className="group relative hidden sm:flex flex-col justify-center h-full px-2 hover:border hover:border-white cursor-pointer -m-[1px] p-[1px]">
+                <div className="text-[12px] leading-3">Hello, {user.name || user.email.split('@')[0]}</div>
+                <div className="text-[14px] font-bold leading-4 flex items-center">
+                  Account & Lists
+                  <ChevronDown className="h-4 w-4 ml-1 text-gray-400 group-hover:text-white" />
+                </div>
+                
+                {/* Dropdown */}
+                <div className="absolute top-[60px] right-0 w-[240px] bg-white text-[#0F1111] shadow-lg rounded-sm hidden group-hover:block border border-gray-200 z-50 p-4">
+                  <div className="font-bold mb-2">Your Account</div>
+                  <ul className="space-y-2 text-[13px]">
+                    <li><Link href="/orders" className="hover:text-[#C7511F] hover:underline block">Your Orders</Link></li>
+                    <li><Link href="/my-carts" className="hover:text-[#C7511F] hover:underline block">Your SmartCarts</Link></li>
+                    <li><Link href="/addresses" className="hover:text-[#C7511F] hover:underline block">Your Addresses</Link></li>
+                    <li className="pt-2 mt-2 border-t border-gray-100">
+                      <button onClick={logout} className="text-[#007185] hover:text-[#C7511F] hover:underline w-full text-left">Sign Out</button>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            ) : (
+              <Link href="/login" className="hidden sm:flex flex-col justify-center h-full px-2 hover:border hover:border-white cursor-pointer -m-[1px] p-[1px]">
+                <div className="text-[12px] leading-3">Hello, sign in</div>
+                <div className="text-[14px] font-bold leading-4 flex items-center">
+                  Account & Lists
+                  <ChevronDown className="h-4 w-4 ml-1 text-gray-400" />
+                </div>
+              </Link>
+            )}
 
-          {/* Returns */}
-          <div className="hidden md:block px-2 py-1 border border-transparent hover:border-white rounded-sm cursor-pointer">
-            <div className="text-[11px] text-[#CCC] leading-none">Returns</div>
-            <div className="text-[13px] font-bold leading-tight">& Orders</div>
+            <Link href={user ? "/orders" : "/login"} className="hidden md:flex flex-col justify-center h-full px-2 hover:border hover:border-white cursor-pointer -m-[1px] p-[1px]">
+              <div className="text-[12px] leading-3">Returns</div>
+              <div className="text-[14px] font-bold leading-4">& Orders</div>
+            </Link>
           </div>
 
           {/* My SmartCarts */}

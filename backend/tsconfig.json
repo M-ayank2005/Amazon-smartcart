@@ -12,6 +12,7 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
+  "ignoreDeprecations": "6.0",
   "include": ["**/*.ts"],
   "exclude": ["node_modules"]
 }

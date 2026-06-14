@@ -423,7 +423,8 @@ function buildCart(opts: BuildCartOptions): Omit<GeneratedCart, 'id'> {
 export async function runSmartCartAgent(
   prompt: string,
   budget?: number,
-  ownerSessionId?: string
+  ownerSessionId?: string,
+  imageUrl?: string
 ): Promise<SmartCartResponse> {
 
   const lower = prompt.toLowerCase();
@@ -484,7 +485,7 @@ export async function runSmartCartAgent(
       category: (p as any).category?.name ?? '', rating: p.rating, numReviews: p.numReviews,
     }));
 
-    const systemPrompt = `You are SmartCart AI — an expert agentic shopping planner for Amazon India.
+    const basePrompt = `You are SmartCart AI — an expert agentic shopping planner for Amazon India.
 
 USER REQUEST: "${prompt}"
 BUDGET: ₹${budgetAmount} (${budgetMode})
@@ -507,9 +508,27 @@ Return ONLY valid JSON (no markdown, no prose):
 }`;
 
     try {
+      let contents: any = basePrompt;
+      
+      if (imageUrl) {
+        const imageResp = await fetch(imageUrl);
+        const arrayBuffer = await imageResp.arrayBuffer();
+        const base64Data = Buffer.from(arrayBuffer).toString('base64');
+        
+        contents = [
+          {
+            inlineData: {
+              mimeType: imageResp.headers.get('content-type') || 'image/jpeg',
+              data: base64Data
+            }
+          },
+          `Look at this image to understand the user's implicit shopping goal.\n\n` + basePrompt
+        ];
+      }
+
       const response = await ai.models.generateContent({
         model: 'gemini-2.5-flash',
-        contents: systemPrompt,
+        contents,
       });
       const raw = response.text || '';
       const parsed = extractJson(raw);

@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { Camera, X, Loader2, Image as ImageIcon, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart } from '@/context/CartContext';
+import { useSearch } from '@/context/SearchContext';
 
 export default function VisualSearchModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [imageUrl, setImageUrl] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState('');
   const { setCart } = useCart();
+  const { setSmartCartResponse, setSearchQuery } = useSearch();
 
   const handleSearch = async (urlToSearch: string) => {
     if (!urlToSearch) return;
@@ -22,11 +24,17 @@ export default function VisualSearchModal({ isOpen, onClose }: { isOpen: boolean
         body: JSON.stringify({ imageUrl: urlToSearch })
       });
       const data = await response.json();
-      if (data.items && data.items.length > 0) {
+      
+      if (data.generatedCarts && data.generatedCarts.length > 0) {
+        setSearchQuery('Visual Search');
+        setSmartCartResponse(data);
+        onClose();
+      } else if (data.items && data.items.length > 0) {
+        // Fallback for old API response (if ever needed)
         setCart(data.items.map((item: any) => ({ ...item, quantity: 1 })));
         onClose();
       } else {
-        setError('No matching products found. Try a different image.');
+        setError(data.error || 'No matching products found. Try a different image.');
       }
     } catch (err) {
       console.error(err);
