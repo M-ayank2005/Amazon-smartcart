@@ -3,6 +3,7 @@
 import { CartProvider } from '@/context/CartContext';
 import { SearchProvider } from '@/context/SearchContext';
 import { SmartCartStoreProvider } from '@/context/SmartCartStore';
+import { SquadCartStoreProvider } from '@/context/SquadCartStore';
 import { AuthProvider } from '@/context/AuthContext';
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -11,7 +12,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <CartProvider>
         <SearchProvider>
           <SmartCartStoreProvider>
-            {children}
+            <SquadCartStoreProvider>
+              {children}
+            </SquadCartStoreProvider>
           </SmartCartStoreProvider>
         </SearchProvider>
       </CartProvider>

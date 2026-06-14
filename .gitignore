@@ -66,8 +66,29 @@ Thumbs.db
 # =========================
 .vscode/
 .idea/
+.kiro/
+.codex/
+.agents/
 *.swp
 *.swo
+
+# =========================
+# Testing
+# =========================
+coverage/
+.nyc_output/
+
+# =========================
+# Package Managers
+# =========================
+.yarn/*
+!.yarn/cache
+!.yarn/releases
+!.yarn/plugins
+!.yarn/sdks
+!.yarn/versions
+
+# =========================
 
 # =========================
 # Testing
@@ -96,3 +117,10 @@ temp/
 # Docker (optional)
 # =========================
 docker-data/
+
+# =========================
+# Hackathon & AI Agent Files
+# =========================
+Proposed_solution.pdf
+AGENTS.md
+CLAUDE.md

@@ -2,13 +2,17 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
-  ShoppingCart, Share2, Trash2, Pencil, Check, X, Loader2,
-  ChevronDown, ChevronUp, Sparkles, Package, Copy, Repeat, Minus, Plus,
-  AlertCircle, CheckCircle2,
+  ShoppingCart, Trash2, Pencil, Check, X, Loader2,
+  ChevronDown, ChevronUp, Sparkles, Package, Repeat, Minus, Plus,
+  AlertCircle, CheckCircle2, Users,
 } from 'lucide-react';
 import { useSmartCartStore } from '@/context/SmartCartStore';
 import { useCart, type Product } from '@/context/CartContext';
+import { useAuth } from '@/context/AuthContext';
+import { useSquadCartStore } from '@/context/SquadCartStore';
+import { getOwnerSessionId } from '@/types/smartcart';
 import ProductImage from '@/components/ProductImage';
 import ReplacementModal, { type ReplacementProduct } from '@/components/ReplacementModal';
 import type { SavedSmartCart, SavedSmartCartItem } from '@/types/smartcart';
@@ -39,15 +43,17 @@ function SavedCartCard({
   selected: boolean;
   onToggleSelect: () => void;
 }) {
-  const { renameCart, deleteCart, shareCart, updateCartItems } = useSmartCartStore();
+  const { renameCart, deleteCart, updateCartItems } = useSmartCartStore();
   const { setCart } = useCart();
+  const { user } = useAuth();
+  const { createFromSmartCart } = useSquadCartStore();
+  const { refresh } = useSmartCartStore();
+  const router = useRouter();
+  const [makingSquad, setMakingSquad] = useState(false);
 
   const [editing, setEditing] = useState(false);
   const [nameDraft, setNameDraft] = useState(cart.name);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [shareCode, setShareCode] = useState<string | null>(cart.shareCode);
-  const [isShared, setIsShared] = useState(cart.isShared);
 
   // Item-editing state
   const [updating, setUpdating] = useState(false);
@@ -92,30 +98,18 @@ function SavedCartCard({
     setCart(cart.items.map((it) => ({ ...it.product, quantity: it.quantity })));
   }
 
-  async function handleShare() {
-    setBusy(true);
-    const result = await shareCart(cart.id);
-    setBusy(false);
-    if (result) {
-      setShareCode(result.shareCode);
-      setIsShared(true);
-      const url = `${window.location.origin}/shared-cart/${result.shareCode}`;
-      try {
-        await navigator.clipboard.writeText(url);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2500);
-      } catch { /* clipboard may be unavailable */ }
+  async function handleMakeSquadCart() {
+    if (!user) {
+      router.push('/login?redirect=/my-carts');
+      return;
     }
-  }
-
-  async function copyShareLink() {
-    if (!shareCode) return;
-    const url = `${window.location.origin}/shared-cart/${shareCode}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch { /* ignore */ }
+    setMakingSquad(true);
+    const created = await createFromSmartCart(cart.id, getOwnerSessionId(), cart.name);
+    setMakingSquad(false);
+    if (created) {
+      await refresh(); // the original SmartCart was deleted server-side
+      router.push(`/squad-carts/${created.shareCode}`);
+    }
   }
 
   // ── Item editing actions (reconstruct full item array, then persist) ─────────
@@ -201,11 +195,6 @@ function SavedCartCard({
                   <Pencil className="h-3.5 w-3.5 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </h3>
               )}
-              {isShared && (
-                <span className="flex-shrink-0 text-[11px] font-bold text-[#007600] bg-[#E8F5E9] border border-[#A5D6A7] px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                  <Share2 className="h-3 w-3" /> Shared
-                </span>
-              )}
             </div>
 
             {cart.detectedGoal && (
@@ -259,12 +248,12 @@ function SavedCartCard({
               </button>
 
               <button
-                onClick={handleShare}
-                disabled={busy}
+                onClick={handleMakeSquadCart}
+                disabled={makingSquad}
                 className="flex items-center justify-center gap-1.5 bg-[#232F3E] hover:bg-[#37475A] text-white text-[13px] font-medium py-2 px-4 rounded-full shadow-sm transition-all active:scale-[0.98]"
               >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin text-gray-300" /> : <Share2 className="h-3.5 w-3.5 text-gray-300" />}
-                {isShared ? 'Shared' : 'Share'}
+                {makingSquad ? <Loader2 className="h-4 w-4 animate-spin text-gray-300" /> : <Users className="h-3.5 w-3.5" />}
+                Make Squad Cart
               </button>
 
               <div className="flex-1 min-w-[20px]"></div>
@@ -277,22 +266,6 @@ function SavedCartCard({
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
-
-            {/* Share link row */}
-            {isShared && shareCode && (
-              <div className="mt-4 flex items-center justify-between gap-3 bg-[#F8F9FA] border border-gray-200 rounded-lg p-2.5">
-                <span className="text-[13px] text-[#565959] truncate font-mono bg-white px-3 py-1.5 border border-gray-200 rounded-md shadow-sm">
-                  {window.location.origin}/shared-cart/{shareCode}
-                </span>
-                <button 
-                  onClick={copyShareLink} 
-                  className="flex items-center gap-1.5 text-[13px] text-white bg-[#0F1111] hover:bg-[#232F3E] font-medium px-4 py-1.5 rounded-md transition-colors flex-shrink-0"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </div>

@@ -19,6 +19,7 @@ export interface CartHealthResponse {
   suggestions: CartHealthSuggestion[];
   missingCatalogNeeds: string[];
   warnings: string[];
+  degraded?: boolean; // true when Gemini was unavailable and this is a safe fallback
 }
 
 export interface CartHealthInputItem {
@@ -46,15 +47,51 @@ function clampScore(n: any, fallback = 75): number {
 }
 
 // Graceful response used when Gemini is unavailable (quota/network/parse).
+// `degraded` lets the UI avoid showing a misleading numeric score.
 function gracefulResponse(): CartHealthResponse {
   return {
-    healthScore: 75,
-    summary:
-      'SmartCart AI could not complete the health check right now, but you can continue checkout.',
+    healthScore: 0,
+    summary: 'AI health check is temporarily unavailable. Checkout is still safe to continue.',
     suggestions: [],
     missingCatalogNeeds: [],
     warnings: ['Gemini cart-health analysis is temporarily unavailable.'],
+    degraded: true,
   };
+}
+
+// Models tried in order. gemini-2.5-flash is primary; flash-lite is a fast,
+// more-available fallback when flash is overloaded (503) or rate-limited (429).
+const CART_HEALTH_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+
+function isRetriableStatus(status: any): boolean {
+  return status === 503 || status === 429 || status === 500;
+}
+
+/**
+ * Call Gemini for the cart-health JSON, retrying transient failures with backoff
+ * and falling back to a secondary model. Returns null if all attempts fail.
+ */
+async function generateCartHealth(prompt: string): Promise<{ text: string; model: string } | null> {
+  for (const model of CART_HEALTH_MODELS) {
+    const maxAttempts = 2;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const response = await ai.models.generateContent({ model, contents: prompt });
+        console.log(`[CartHealth] Gemini OK | model=${model} attempt=${attempt}`);
+        return { text: response.text || '', model };
+      } catch (err: any) {
+        const status = err?.status ?? err?.code;
+        const msg = (err?.message || String(err)).split('\n')[0].slice(0, 160);
+        console.warn(`[CartHealth] Gemini fail | model=${model} attempt=${attempt} status=${status} msg=${msg}`);
+        if (attempt < maxAttempts && isRetriableStatus(status)) {
+          await new Promise((r) => setTimeout(r, 500 * attempt));
+          continue;
+        }
+        break; // give up on this model → try next model
+      }
+    }
+  }
+  return null;
 }
 
 // ─── Main: Gemini-based, DB-grounded cart health ───────────────────────────────
@@ -81,14 +118,20 @@ export async function runCartHealth(rawItems: CartHealthInputItem[]): Promise<Ca
   // Candidate products Gemini may suggest = everything NOT already in checkout.
   const candidates = catalog.filter((p) => !checkoutIdSet.has(p.id));
 
-  // Compact summaries for the prompt
+  console.log(
+    `[CartHealth] request | items=${checkoutIds.length} ids=[${checkoutIds.join(',')}] ` +
+    `resolved=${checkoutProducts.length} candidates=${candidates.length}`
+  );
+
+  // Compact summaries for the prompt. Descriptions are intentionally OMITTED to
+  // keep the prompt small (~30KB vs ~150KB) — this lowers latency and the chance
+  // of transient 503/size errors while still grounding suggestions to real ids.
   const checkoutSummary = checkoutProducts.map((p) => ({
     id: p.id,
     name: p.name,
     category: (p as any).category?.name ?? '',
     price: p.price,
     quantity: qtyById.get(p.id) ?? 1,
-    description: p.description,
   }));
 
   const candidateSummary = candidates.map((p) => ({
@@ -97,8 +140,6 @@ export async function runCartHealth(rawItems: CartHealthInputItem[]): Promise<Ca
     category: (p as any).category?.name ?? '',
     price: p.price,
     rating: p.rating,
-    numReviews: p.numReviews,
-    description: p.description,
   }));
 
   const systemPrompt = `You are SmartCart AI, reviewing a customer's FINAL checkout cart before purchase.
@@ -106,7 +147,7 @@ export async function runCartHealth(rawItems: CartHealthInputItem[]): Promise<Ca
 CHECKOUT ITEMS (already in the cart):
 ${JSON.stringify(checkoutSummary)}
 
-AVAILABLE CATALOG PRODUCTS you may suggest (id, name, category, price, rating, numReviews, description):
+AVAILABLE CATALOG PRODUCTS you may suggest (id, name, category, price, rating):
 ${JSON.stringify(candidateSummary)}
 
 YOUR TASK — analyze the checkout cart and identify MISSING companion products:
@@ -133,20 +174,14 @@ Return STRICT JSON ONLY — no markdown, no code fences, no prose:
 }`;
 
   let parsed: any = null;
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: systemPrompt,
-    });
-    const raw = response.text || '';
-    parsed = extractJson(raw);
-    if (!parsed) {
-      console.warn('[CartHealth] Could not parse Gemini JSON. Raw (truncated):', raw.slice(0, 400));
-      return gracefulResponse();
-    }
-  } catch (err: any) {
-    // Quota / rate-limit / network → graceful, NOT a 500
-    console.warn('[CartHealth] Gemini call failed:', err?.message || err);
+  const generated = await generateCartHealth(systemPrompt);
+  if (!generated) {
+    // All models/attempts failed (overload/quota/network) → graceful, NOT a 500
+    return gracefulResponse();
+  }
+  parsed = extractJson(generated.text);
+  if (!parsed) {
+    console.warn('[CartHealth] Could not parse Gemini JSON. Raw (truncated):', generated.text.slice(0, 400));
     return gracefulResponse();
   }
 
@@ -190,6 +225,8 @@ Return STRICT JSON ONLY — no markdown, no code fences, no prose:
       : (suggestions.length > 0
           ? 'SmartCart AI found a few items that are commonly bought with your selection.'
           : 'Your checkout cart looks complete.');
+
+  console.log(`[CartHealth] result | model=${generated.model} score=${clampScore(parsed.healthScore)} suggestions=${suggestions.length} missingNeeds=${missingCatalogNeeds.length}`);
 
   return {
     healthScore: clampScore(parsed.healthScore),

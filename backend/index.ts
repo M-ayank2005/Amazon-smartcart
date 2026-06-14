@@ -17,6 +17,7 @@ import authRoutes from './routes/auth';
 import productRoutes from './routes/products';
 import aiRoutes from './routes/ai';
 import smartCartRoutes from './routes/smartCarts';
+import squadCartRoutes from './routes/squadCarts';
 import orderRoutes from './routes/orders';
 import addressRoutes from './routes/addresses';
 
@@ -24,6 +25,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/smart-carts', smartCartRoutes);
+app.use('/api/squad-carts', squadCartRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/addresses', addressRoutes);
 

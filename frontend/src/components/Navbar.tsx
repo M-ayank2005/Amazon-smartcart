@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ShoppingCart, Search, Sparkles, Loader2, MapPin, ChevronDown, Menu } from 'lucide-react';
+import { ShoppingCart, Search, Sparkles, Loader2, MapPin, ChevronDown, Menu, Users } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { useCart } from '@/context/CartContext';
 import { useSearch } from '@/context/SearchContext';
@@ -263,6 +263,7 @@ export default function Navbar() {
                     <ul className="space-y-2 text-[13px]">
                       <li><Link href="/orders" onClick={closeAccountMenu} className="hover:text-[#C7511F] hover:underline block">Your Orders</Link></li>
                       <li><Link href="/my-carts" onClick={closeAccountMenu} className="hover:text-[#C7511F] hover:underline block">Your SmartCarts</Link></li>
+                      <li><Link href="/squad-carts" onClick={closeAccountMenu} className="hover:text-[#C7511F] hover:underline block">Your SquadCarts</Link></li>
                       <li><Link href="/addresses" onClick={closeAccountMenu} className="hover:text-[#C7511F] hover:underline block">Your Addresses</Link></li>
                       <li className="pt-2 mt-2 border-t border-gray-100">
                         <button
@@ -339,6 +340,10 @@ export default function Navbar() {
         <Link href="/" className="flex items-center px-[9px] py-[5px] border border-transparent hover:border-white rounded-sm font-bold whitespace-nowrap text-[#FF9900]">
           <Sparkles className="h-3.5 w-3.5 mr-1" />
           SmartCart AI
+        </Link>
+        <Link href="/squad-carts" className="flex items-center px-[9px] py-[5px] border border-transparent hover:border-white rounded-sm font-bold whitespace-nowrap">
+          <Users className="h-3.5 w-3.5 mr-1" />
+          SquadCarts
         </Link>
 
         {["Today's Deals", 'Electronics', 'Gaming', 'Home & Kitchen', 'Mobiles', 'New Releases', 'Customer Service'].map((item, i) => (

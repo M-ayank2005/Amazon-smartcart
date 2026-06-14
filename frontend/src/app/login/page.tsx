@@ -1,17 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 
-export default function LoginPage() {
+function LoginInner() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { login } = useAuth();
+
+  const redirectTo = searchParams.get('redirect');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,7 +35,7 @@ export default function LoginPage() {
       }
 
       login(data.token, data.user);
-      router.push('/');
+      router.push(redirectTo && redirectTo.startsWith('/') ? redirectTo : '/');
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -99,9 +102,17 @@ export default function LoginPage() {
         <div className="flex-1 h-[1px] bg-[#e7e7e7]"></div>
       </div>
 
-      <Link href="/signup" className="w-full max-w-[350px] mt-4 bg-[#e7e9ec] hover:bg-[#dfe3e8] border border-[#adb1b8] border-t-[#d5d9d9] text-[#111] text-[13px] py-1.5 rounded-[3px] shadow-[0_1px_0_rgba(255,255,255,0.6)_inset] text-center transition-colors">
+      <Link href={redirectTo ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : '/signup'} className="w-full max-w-[350px] mt-4 bg-[#e7e9ec] hover:bg-[#dfe3e8] border border-[#adb1b8] border-t-[#d5d9d9] text-[#111] text-[13px] py-1.5 rounded-[3px] shadow-[0_1px_0_rgba(255,255,255,0.6)_inset] text-center transition-colors">
         Create your Amazon account
       </Link>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[70vh]" />}>
+      <LoginInner />
+    </Suspense>
   );
 }

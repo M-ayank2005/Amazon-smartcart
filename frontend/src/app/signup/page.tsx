@@ -1,18 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 
-export default function SignupPage() {
+function SignupInner() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { login } = useAuth();
+
+  const redirectTo = searchParams.get('redirect');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +36,7 @@ export default function SignupPage() {
       }
 
       login(data.token, data.user);
-      router.push('/');
+      router.push(redirectTo && redirectTo.startsWith('/') ? redirectTo : '/');
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -111,9 +114,17 @@ export default function SignupPage() {
         </p>
 
         <div className="mt-6 pt-4 border-t border-[#e7e7e7] text-[13px]">
-          Already have an account? <Link href="/login" className="text-[#0066c0] hover:underline hover:text-[#c45500]">Sign in <span className="font-serif">›</span></Link>
+          Already have an account? <Link href={redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'} className="text-[#0066c0] hover:underline hover:text-[#c45500]">Sign in <span className="font-serif">›</span></Link>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[70vh]" />}>
+      <SignupInner />
+    </Suspense>
   );
 }

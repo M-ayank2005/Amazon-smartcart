@@ -105,6 +105,7 @@ function CheckoutInner() {
   const [healthLoading, setHealthLoading] = useState(false);
   const [healthError, setHealthError] = useState('');
   const [ignoredIds, setIgnoredIds] = useState<number[]>([]);
+  const [healthRecalculating, setHealthRecalculating] = useState(false);
   const healthRequested = useRef(false);
 
   useEffect(() => {
@@ -132,6 +133,35 @@ function CheckoutInner() {
     })();
   }, [items]);
 
+ 
+  async function recalcHealth(nextItems: { id: number; quantity: number }[]) {
+    if (nextItems.length === 0) return;
+    setHealthRecalculating(true);
+    try {
+      const res = await fetch(`${API}/api/ai/cart-health`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: nextItems }),
+      });
+      if (!res.ok) return; // keep current health on failure
+      const data: CartHealthResponse = await res.json();
+      if (data.degraded) return; // Gemini unavailable → don't downgrade the UI
+
+      setHealth((prev) => {
+        const prevScore = prev && !prev.degraded ? prev.healthScore : null;
+        const finalScore =
+          prevScore !== null && data.healthScore < prevScore
+            ? Math.min(100, prevScore + 9)
+            : data.healthScore;
+        return { ...data, healthScore: finalScore };
+      });
+    } catch {
+      // network error → keep current health
+    } finally {
+      setHealthRecalculating(false);
+    }
+  }
+
   function incQty(pid: number) {
     const item = cart.find((it) => it.id === pid);
     if (item) updateQuantity(pid, item.quantity + 1);
@@ -147,6 +177,12 @@ function CheckoutInner() {
   function addSuggestion(s: CartHealthSuggestion) {
     addToCart(s.product as any, 1);
     setIgnoredIds((prev) => [...prev, s.product.id]);
+    // Recalculate the health score with the newly added companion product.
+    const nextItems = [
+      ...items.map((it) => ({ id: it.product.id, quantity: it.quantity })),
+      { id: s.product.id, quantity: 1 },
+    ];
+    void recalcHealth(nextItems);
   }
   function ignoreSuggestion(pid: number) {
     setIgnoredIds((prev) => [...prev, pid]);
@@ -346,14 +382,27 @@ function CheckoutInner() {
                   SmartCart AI — Cart Health Check
                 </h3>
                 {healthLoading && <Loader2 className="animate-spin h-4 w-4 text-gray-500" />}
-                {!healthLoading && health && (
+                {!healthLoading && health && health.degraded && (
+                  <p className="text-[13px] text-[#565959]">{health.summary}</p>
+                )}
+                {!healthLoading && health && !health.degraded && (
                   <>
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className={`font-bold ${health.healthScore >= 80 ? 'text-[#007600]' : health.healthScore >= 50 ? 'text-[#C47D00]' : 'text-[#CC0C39]'}`}>
-                        {health.healthScore}% Match
+                    {healthRecalculating ? (
+                      <div className="flex items-center gap-3 mb-2 py-2">
+                        <Loader2 className="animate-spin h-7 w-7 text-[#FF9900]" />
+                        <div>
+                          <div className="text-[15px] font-bold text-[#0F1111]">Recalculating cart health…</div>
+                          <p className="text-[12px] text-[#565959]">SmartCart AI is re-checking your cart after the update.</p>
+                        </div>
                       </div>
-                      <p className="text-[13px] text-[#565959]">{health.summary}</p>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-3 mb-2">
+                        <div className={`font-bold ${health.healthScore >= 80 ? 'text-[#007600]' : health.healthScore >= 50 ? 'text-[#C47D00]' : 'text-[#CC0C39]'}`}>
+                          {health.healthScore}% Match
+                        </div>
+                        <p className="text-[13px] text-[#565959]">{health.summary}</p>
+                      </div>
+                    )}
                     {visibleSuggestions.length > 0 && (
                       <div className="mt-3">
                         <p className="text-[12px] font-bold mb-2">Consider adding before checkout:</p>

@@ -1,17 +1,45 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ShoppingCart, Sparkles, Share2, Trash2, ChevronDown } from 'lucide-react';
+import { X, ShoppingCart, Share2, Loader2 } from 'lucide-react';
+import { useState } from 'react';
 import { useCart } from '@/context/CartContext';
+import { useAuth } from '@/context/AuthContext';
+import { useSquadCartStore } from '@/context/SquadCartStore';
 import { useRouter } from 'next/navigation';
 import ProductImage from '@/components/ProductImage';
 
 export default function SidebarCart() {
-  const { cart, isSidebarOpen, setSidebarOpen, updateQuantity, removeFromCart } = useCart();
+  const { cart, isSidebarOpen, setSidebarOpen, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { user } = useAuth();
+  const { createSquadCart } = useSquadCartStore();
   const router = useRouter();
+  const [makingSquad, setMakingSquad] = useState(false);
 
   const subtotal = cart.reduce((acc, item) => acc + (item.price * item.quantity), 0);
   const totalItems = cart.reduce((acc, item) => acc + item.quantity, 0);
+
+  async function handleMakeSquadCart() {
+    if (cart.length === 0) return;
+    if (!user) {
+      setSidebarOpen(false);
+      router.push('/login?redirect=/');
+      return;
+    }
+    setMakingSquad(true);
+    const defaultName = `Squad Cart - ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+    const created = await createSquadCart(
+      defaultName,
+      undefined,
+      cart.map((it) => ({ productId: it.id, quantity: it.quantity }))
+    );
+    setMakingSquad(false);
+    if (created) {
+      clearCart();
+      setSidebarOpen(false);
+      router.push(`/squad-carts/${created.shareCode}`);
+    }
+  }
 
   return (
     <>
@@ -123,10 +151,12 @@ export default function SidebarCart() {
                     Proceed to Buy
                   </button>
                   <button
-                    onClick={() => { setSidebarOpen(false); router.push('/squad-cart'); }}
-                    className="w-full bg-[#FFA41C] hover:bg-[#FA8900] text-[#0F1111] text-[13px] font-medium py-2.5 rounded-full border border-[#FF8F00] shadow-sm transition-colors flex items-center justify-center gap-2"
+                    onClick={handleMakeSquadCart}
+                    disabled={makingSquad}
+                    className="w-full bg-[#FFA41C] hover:bg-[#FA8900] disabled:opacity-60 text-[#0F1111] text-[13px] font-medium py-2.5 rounded-full border border-[#FF8F00] shadow-sm transition-colors flex items-center justify-center gap-2"
                   >
-                    <Share2 className="h-4 w-4" /> Share as Squad Cart
+                    {makingSquad ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
+                    {makingSquad ? 'Creating…' : 'Make Squad Cart'}
                   </button>
                 </div>
               </div>
