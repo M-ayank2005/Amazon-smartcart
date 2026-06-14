@@ -2,14 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   ShoppingCart, Share2, Trash2, Pencil, Check, X, Loader2,
   ChevronDown, ChevronUp, Sparkles, Package, Copy, Repeat, Minus, Plus,
-  AlertCircle, CheckCircle2, CreditCard,
+  AlertCircle, CheckCircle2,
 } from 'lucide-react';
 import { useSmartCartStore } from '@/context/SmartCartStore';
-import { useCart } from '@/context/CartContext';
+import { useCart, type Product } from '@/context/CartContext';
 import ProductImage from '@/components/ProductImage';
 import ReplacementModal, { type ReplacementProduct } from '@/components/ReplacementModal';
 import type { SavedSmartCart, SavedSmartCartItem } from '@/types/smartcart';
@@ -165,109 +164,137 @@ function SavedCartCard({
   }
 
   return (
-    <div className={`bg-white border rounded-lg overflow-hidden ${selected ? 'border-[#FF9900] ring-1 ring-[#FF9900]' : 'border-gray-200'}`}>
-      {/* Header */}
-      <div className="p-4">
-        <div className="flex items-start justify-between gap-3 mb-2">
-          <div className="flex items-start gap-2.5 flex-1 min-w-0">
-            {/* Selection checkbox for checkout */}
-            <input
-              type="checkbox"
-              checked={selected}
-              onChange={onToggleSelect}
-              aria-label={`Select ${cart.name} for checkout`}
-              className="mt-1 h-4 w-4 accent-[#FF9900] cursor-pointer flex-shrink-0"
-            />
-            <div className="flex-1 min-w-0">
-            {editing ? (
-              <div className="flex items-center gap-2">
-                <input
-                  value={nameDraft}
-                  onChange={(e) => setNameDraft(e.target.value)}
-                  className="flex-1 text-[15px] font-bold px-2 py-1 border border-[#D5D9D9] rounded focus:outline-none focus:ring-2 focus:ring-[#FF9900]"
-                />
-                <button onClick={handleRename} disabled={busy} className="p-1.5 text-[#007600] hover:bg-[#E8F5E9] rounded">
-                  <Check className="h-4 w-4" />
-                </button>
-                <button onClick={() => { setEditing(false); setNameDraft(cart.name); }} className="p-1.5 text-[#565959] hover:bg-gray-100 rounded">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <h3 className="text-[16px] font-bold text-[#0F1111] truncate flex items-center gap-2">
-                {cart.name}
-                <button onClick={() => setEditing(true)} className="text-[#565959] hover:text-[#C7511F]">
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-              </h3>
-            )}
-            {cart.detectedGoal && (
-              <p className="text-[12px] text-[#565959] mt-0.5 truncate">
-                {cart.detectedGoal}{cart.sourcePrompt ? ` · "${cart.sourcePrompt}"` : ''}
-              </p>
-            )}
+    <div className={`bg-white border rounded-xl overflow-hidden transition-all duration-300 hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] ${expanded ? '' : 'hover:-translate-y-1'} ${selected ? 'border-[#FF9900] ring-2 ring-[#FF9900] shadow-md' : 'border-gray-200 shadow-sm'}`}>
+      {/* Card Body */}
+      <div className="p-5">
+        <div className="flex items-start gap-4">
+          {/* Checkbox - custom styled */}
+          <div className="pt-1 flex-shrink-0">
+            <div 
+              onClick={onToggleSelect}
+              className={`w-5 h-5 rounded border flex items-center justify-center cursor-pointer transition-colors ${selected ? 'bg-[#FF9900] border-[#FF9900]' : 'border-gray-300 hover:border-[#FF9900] bg-white'}`}
+            >
+              {selected && <Check className="h-3.5 w-3.5 text-white stroke-[3]" />}
             </div>
           </div>
-          {isShared && (
-            <span className="flex-shrink-0 text-[10px] font-bold text-[#007600] bg-[#E8F5E9] px-2 py-0.5 rounded-full flex items-center gap-1">
-              <Share2 className="h-3 w-3" /> Shared
-            </span>
-          )}
-        </div>
+          
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-3 mb-1">
+              {editing ? (
+                <div className="flex items-center gap-2 w-full max-w-sm">
+                  <input
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    className="flex-1 text-[16px] font-bold px-3 py-1.5 border border-[#D5D9D9] rounded-lg focus:outline-none focus:border-[#FF9900] focus:ring-1 focus:ring-[#FF9900]"
+                    autoFocus
+                  />
+                  <button onClick={handleRename} disabled={busy} className="p-2 text-white bg-[#007185] hover:bg-[#005969] rounded-lg transition-colors">
+                    <Check className="h-4 w-4" />
+                  </button>
+                  <button onClick={() => { setEditing(false); setNameDraft(cart.name); }} className="p-2 text-[#565959] hover:bg-gray-100 border border-transparent rounded-lg transition-colors">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <h3 className="text-[18px] font-extrabold text-[#0F1111] truncate flex items-center gap-2 group cursor-pointer" onClick={() => setEditing(true)}>
+                  {cart.name}
+                  <Pencil className="h-3.5 w-3.5 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </h3>
+              )}
+              {isShared && (
+                <span className="flex-shrink-0 text-[11px] font-bold text-[#007600] bg-[#E8F5E9] border border-[#A5D6A7] px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                  <Share2 className="h-3 w-3" /> Shared
+                </span>
+              )}
+            </div>
 
-        {/* Meta row */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#565959] mb-3">
-          {cart.strategy && (
-            <span className="font-medium text-[#0F1111]">{STRATEGY_LABEL[cart.strategy] ?? cart.strategy}</span>
-          )}
-          <span>{itemCount} item{itemCount !== 1 ? 's' : ''}</span>
-          <span className="font-bold text-[#0F1111] text-[14px]">₹{cart.subtotal.toLocaleString()}</span>
-          {hasBudget && <span>Budget ₹{(cart.budget as number).toLocaleString()}</span>}
-          <span>Saved {createdDate}</span>
-        </div>
+            {cart.detectedGoal && (
+              <p className="text-[13px] text-[#565959] mb-4 line-clamp-2">
+                <span className="font-medium text-[#0F1111]">{cart.detectedGoal}</span>
+                {cart.sourcePrompt && cart.sourcePrompt.toLowerCase() !== cart.detectedGoal.toLowerCase() ? (
+                  <span className="italic text-gray-400 ml-1">&quot;{cart.sourcePrompt}&quot;</span>
+                ) : null}
+              </p>
+            )}
 
-        {/* Actions */}
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={handleUseInSidebar}
-            className="flex items-center gap-1.5 bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[12px] font-medium py-1.5 px-3 rounded-full border border-[#FCD200] transition-colors"
-          >
-            <ShoppingCart className="h-3.5 w-3.5" /> Use in cart
-          </button>
-          <button
-            onClick={handleShare}
-            disabled={busy}
-            className="flex items-center gap-1.5 bg-[#232F3E] hover:bg-[#37475A] text-white text-[12px] font-medium py-1.5 px-3 rounded-full transition-colors"
-          >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Share2 className="h-3.5 w-3.5" />}
-            {isShared ? 'Re-share' : 'Share'}
-          </button>
-          <button
-            onClick={onToggle}
-            className="flex items-center gap-1.5 bg-white hover:bg-[#F7FAFA] text-[#0F1111] text-[12px] font-medium py-1.5 px-3 rounded-full border border-[#D5D9D9] transition-colors"
-          >
-            {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            {expanded ? 'Done editing' : 'Edit items'}
-          </button>
-          <button
-            onClick={handleDelete}
-            disabled={busy}
-            className="flex items-center gap-1.5 bg-white hover:bg-[#FFF8F8] text-[#CC0C39] text-[12px] font-medium py-1.5 px-3 rounded-full border border-[#FFCDD2] transition-colors"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Delete
-          </button>
-        </div>
+            {/* Meta tags */}
+            <div className="flex flex-wrap items-center gap-2.5 mb-5">
+              {cart.strategy && (
+                <span className="bg-[#F0F2F2] text-[#0F1111] text-[12px] font-medium px-2.5 py-1 rounded-md">
+                  {STRATEGY_LABEL[cart.strategy] ?? cart.strategy}
+                </span>
+              )}
+              <span className="bg-gray-50 border border-gray-100 text-[#565959] text-[12px] font-medium px-2.5 py-1 rounded-md flex items-center gap-1.5">
+                <Package className="h-3.5 w-3.5 text-gray-400" />
+                {itemCount} item{itemCount !== 1 ? 's' : ''}
+              </span>
+              <span className="bg-[#FFF3E3] border border-[#FFD814]/30 text-[#0F1111] text-[13px] font-bold px-3 py-1 rounded-md">
+                ₹{cart.subtotal.toLocaleString()}
+              </span>
+              {hasBudget && (
+                <span className="text-[#565959] text-[12px] ml-1">
+                  Budget ₹{(cart.budget as number).toLocaleString()}
+                </span>
+              )}
+              <span className="text-[#565959] text-[12px] ml-1">
+                Saved {createdDate}
+              </span>
+            </div>
 
-        {/* Share link row */}
-        {isShared && shareCode && (
-          <div className="mt-3 flex items-center gap-2 bg-[#F0F2F2] rounded p-2">
-            <span className="text-[12px] text-[#565959] truncate flex-1">/shared-cart/{shareCode}</span>
-            <button onClick={copyShareLink} className="flex items-center gap-1 text-[12px] text-[#007185] hover:text-[#C7511F] font-medium">
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied!' : 'Copy link'}
-            </button>
+            {/* Actions Grid */}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={handleUseInSidebar}
+                className="flex items-center justify-center gap-2 bg-gradient-to-b from-[#FFD814] to-[#F7CA00] hover:from-[#F7CA00] hover:to-[#F0B800] text-[#0F1111] text-[13px] font-bold py-2 px-5 rounded-full border border-[#FCD200] shadow-[0_1px_2px_rgba(15,17,17,0.15)] transition-all active:scale-[0.98]"
+              >
+                <ShoppingCart className="h-4 w-4" /> Use in Cart
+              </button>
+              
+              <button
+                onClick={onToggle}
+                className="flex items-center justify-center gap-1.5 bg-white hover:bg-gray-50 text-[#0F1111] text-[13px] font-medium py-2 px-4 rounded-full border border-[#D5D9D9] shadow-sm transition-all active:scale-[0.98]"
+              >
+                {expanded ? <ChevronUp className="h-4 w-4 text-gray-500" /> : <ChevronDown className="h-4 w-4 text-gray-500" />}
+                {expanded ? 'Done' : 'Edit Items'}
+              </button>
+
+              <button
+                onClick={handleShare}
+                disabled={busy}
+                className="flex items-center justify-center gap-1.5 bg-[#232F3E] hover:bg-[#37475A] text-white text-[13px] font-medium py-2 px-4 rounded-full shadow-sm transition-all active:scale-[0.98]"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin text-gray-300" /> : <Share2 className="h-3.5 w-3.5 text-gray-300" />}
+                {isShared ? 'Shared' : 'Share'}
+              </button>
+
+              <div className="flex-1 min-w-[20px]"></div>
+
+              <button
+                onClick={handleDelete}
+                disabled={busy}
+                className="flex items-center justify-center gap-1.5 text-[#CC0C39] hover:bg-[#FFF8F8] text-[13px] font-medium py-2 px-3 rounded-full transition-colors"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Share link row */}
+            {isShared && shareCode && (
+              <div className="mt-4 flex items-center justify-between gap-3 bg-[#F8F9FA] border border-gray-200 rounded-lg p-2.5">
+                <span className="text-[13px] text-[#565959] truncate font-mono bg-white px-3 py-1.5 border border-gray-200 rounded-md shadow-sm">
+                  {window.location.origin}/shared-cart/{shareCode}
+                </span>
+                <button 
+                  onClick={copyShareLink} 
+                  className="flex items-center gap-1.5 text-[13px] text-white bg-[#0F1111] hover:bg-[#232F3E] font-medium px-4 py-1.5 rounded-md transition-colors flex-shrink-0"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* ── Expanded full-width editor ── */}
@@ -390,8 +417,7 @@ function SavedCartCard({
 }
 
 export default function MyCartsPage() {
-  const { carts, loading, error, refresh } = useSmartCartStore();
-  const router = useRouter();
+  const { carts, loading, error, refresh, deleteCart } = useSmartCartStore();
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
@@ -413,10 +439,25 @@ export default function MyCartsPage() {
   let combinedSubtotal = 0;
   merged.forEach((v) => { totalQty += v.qty; combinedSubtotal += v.price * v.qty; });
 
-  function proceedToCheckout() {
-    const ids = selectedCarts.map((c) => c.id);
-    if (ids.length === 0) return;
-    router.push(`/checkout?cartIds=${ids.join(',')}`);
+  const { addToCart } = useCart();
+
+  async function moveToMainCart() {
+    if (selectedCarts.length === 0) return;
+    
+    // Add all selected items to Main Cart
+    selectedCarts.forEach(c => {
+      c.items.forEach(it => {
+        addToCart(it.product as unknown as Product, it.quantity);
+      });
+    });
+
+    // Remove these carts from SmartCarts
+    const idsToResolve = selectedCarts.map((c) => c.id);
+    for (const id of idsToResolve) {
+      await deleteCart(id);
+    }
+    
+    setSelectedIds([]);
   }
 
   return (
@@ -428,24 +469,34 @@ export default function MyCartsPage() {
         <span>My SmartCarts</span>
       </div>
 
-      <div className="flex items-center justify-between mb-5">
-        <h1 className="text-[24px] font-bold flex items-center gap-2">
-          <Sparkles className="h-6 w-6 text-[#FF9900]" />
-          My SmartCarts
-          <span className="text-[15px] font-normal text-[#565959]">({carts.length})</span>
-        </h1>
+      <div className="flex items-center justify-between mb-8 pb-5 border-b border-gray-100">
+        <div>
+          <h1 className="text-[28px] font-extrabold flex items-center gap-3 tracking-tight text-[#0F1111]">
+            <div className="p-2.5 bg-gradient-to-br from-[#FFF3E3] to-[#FFE6C2] rounded-xl shadow-sm">
+              <Sparkles className="h-6 w-6 text-[#FF9900]" />
+            </div>
+            My SmartCarts
+            <span className="text-[16px] font-medium text-[#565959] bg-gray-100 px-3 py-1 rounded-full ml-1">
+              {carts.length}
+            </span>
+          </h1>
+          <p className="text-[#565959] text-[14px] mt-2">Manage your AI-generated shopping lists and checkout seamlessly.</p>
+        </div>
         <button
           onClick={() => refresh()}
-          className="text-[13px] text-[#007185] hover:text-[#C7511F] hover:underline"
+          className="flex items-center gap-2 text-[14px] font-medium text-[#565959] hover:text-[#0F1111] bg-white border border-gray-200 hover:bg-gray-50 px-4 py-2 rounded-full transition-all shadow-sm"
         >
-          Refresh
+          <Repeat className="h-4 w-4" /> Refresh
         </button>
       </div>
 
       {!loading && carts.length > 0 && (
-        <p className="text-[13px] text-[#565959] mb-3">
-          Tick one or more carts to combine them into a single checkout.
-        </p>
+        <div className="flex items-center gap-2 bg-[#F0F8FF] border border-[#BCE3FF] rounded-lg p-3 mb-6">
+          <CheckCircle2 className="h-5 w-5 text-[#007185]" />
+          <p className="text-[14px] text-[#0F1111]">
+            Tick one or more carts to combine them into a single checkout.
+          </p>
+        </div>
       )}
 
       {loading && (
@@ -462,15 +513,28 @@ export default function MyCartsPage() {
       )}
 
       {!loading && !error && carts.length === 0 && (
-        <div className="bg-white border border-gray-200 rounded-lg p-10 text-center">
-          <Package className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-          <p className="text-[16px] font-bold text-[#0F1111] mb-1">No saved SmartCarts yet</p>
-          <p className="text-[13px] text-[#565959] mb-4">
-            Use SmartCart AI to generate a cart, then click <b>Save SmartCart</b> to keep it here.
-          </p>
-          <Link href="/" className="text-[13px] text-[#007185] hover:text-[#C7511F] hover:underline">
-            ← Go to SmartCart AI
-          </Link>
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#FFF9F2] to-[#F5F8FF] border border-[#E8E8E8] rounded-2xl p-14 text-center shadow-[0_8px_30px_rgb(0,0,0,0.04)] mt-6">
+          {/* Decorative background elements */}
+          <div className="absolute top-0 left-0 w-72 h-72 bg-gradient-to-br from-[#FF9900]/10 to-transparent rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2"></div>
+          <div className="absolute bottom-0 right-0 w-72 h-72 bg-gradient-to-tl from-[#00A8E1]/10 to-transparent rounded-full blur-3xl translate-x-1/2 translate-y-1/2"></div>
+          
+          <div className="relative z-10 flex flex-col items-center">
+            <div className="w-28 h-28 bg-white rounded-full shadow-lg flex items-center justify-center mb-8 relative">
+              <div className="absolute inset-0 border-4 border-[#FF9900]/20 rounded-full animate-ping opacity-75"></div>
+              <Sparkles className="h-12 w-12 text-[#FF9900] animate-[bounce_3s_infinite]" />
+            </div>
+            <h2 className="text-[32px] font-extrabold text-[#0F1111] mb-3 tracking-tight">Your SmartCarts space is empty</h2>
+            <p className="text-[16px] text-[#565959] max-w-md mx-auto mb-10 leading-relaxed">
+              Let AI do the heavy lifting! Generate fully personalized, budget-friendly carts in seconds and save them here for later.
+            </p>
+            <Link 
+              href="/" 
+              className="inline-flex items-center gap-2.5 bg-gradient-to-r from-[#FF9900] to-[#FFB03A] hover:from-[#F3A847] hover:to-[#FF9900] text-[#0F1111] text-[16px] font-bold py-4 px-10 rounded-full shadow-md transition-all hover:shadow-xl hover:-translate-y-1"
+            >
+              <Sparkles className="h-5 w-5" />
+              Try SmartCart AI Now
+            </Link>
+          </div>
         </div>
       )}
 
@@ -513,10 +577,10 @@ export default function MyCartsPage() {
                 Clear
               </button>
               <button
-                onClick={proceedToCheckout}
+                onClick={moveToMainCart}
                 className="flex items-center gap-2 bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] font-bold py-2.5 px-5 rounded-full border border-[#FCD200] shadow-sm transition-colors"
               >
-                <CreditCard className="h-4 w-4" /> Proceed to Checkout
+                <ShoppingCart className="h-4 w-4" /> Move to Main Cart
               </button>
             </div>
           </div>

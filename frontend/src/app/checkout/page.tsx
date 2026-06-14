@@ -7,7 +7,7 @@ import {
   ShoppingCart, Minus, Plus, Trash2, Loader2, Sparkles, CheckCircle2,
   AlertCircle, Info, Star, X, Plus as PlusIcon, Package,
 } from 'lucide-react';
-import { useSmartCartStore } from '@/context/SmartCartStore';
+import { useCart } from '@/context/CartContext';
 import ProductImage from '@/components/ProductImage';
 import type { CartHealthResponse, CartHealthSuggestion, CartHealthProduct } from '@/types/smartcart';
 
@@ -40,49 +40,18 @@ function Stars({ rating }: { rating: number }) {
 
 function CheckoutInner() {
   const searchParams = useSearchParams();
-  const { carts, loading, deleteCart } = useSmartCartStore();
+  const { cart, updateQuantity, removeFromCart, clearCart } = useCart();
 
-  // Parse cartIds from the URL (?cartIds=1,2,3)
-  const cartIds = useMemo(() => {
-    const raw = searchParams.get('cartIds') || '';
-    return raw.split(',').map((s) => parseInt(s.trim())).filter((n) => !isNaN(n));
-  }, [searchParams]);
+  // Map CartContext state to checkout items format
+  const items = useMemo(() => {
+    return cart.map((it) => ({
+      product: it as CheckoutProduct,
+      quantity: it.quantity,
+      sources: ['Main Cart'],
+    }));
+  }, [cart]);
 
-  // Only the current session's carts that match the requested ids
-  const selectedCarts = useMemo(
-    () => carts.filter((c) => cartIds.includes(c.id)),
-    [carts, cartIds]
-  );
-
-  // Editable checkout cart (local only — never mutates saved carts)
-  const [items, setItems] = useState<CheckoutItem[]>([]);
-  const initialized = useRef(false);
-
-  // Build the merged Main Checkout Cart once carts are available
-  useEffect(() => {
-    if (initialized.current) return;
-    if (loading) return;
-    if (selectedCarts.length === 0) return;
-
-    const map = new Map<number, CheckoutItem>();
-    for (const cart of selectedCarts) {
-      for (const it of cart.items) {
-        const existing = map.get(it.productId);
-        if (existing) {
-          existing.quantity += it.quantity;
-          if (!existing.sources.includes(cart.name)) existing.sources.push(cart.name);
-        } else {
-          map.set(it.productId, {
-            product: it.product as CheckoutProduct,
-            quantity: it.quantity,
-            sources: [cart.name],
-          });
-        }
-      }
-    }
-    setItems([...map.values()]);
-    initialized.current = true;
-  }, [selectedCarts, loading]);
+  const initialized = useRef(true); // Cart is always initialized via context
 
   // ── AI cart-health ───────────────────────────────────────────────────────────
   const [health, setHealth] = useState<CartHealthResponse | null>(null);
@@ -119,27 +88,20 @@ function CheckoutInner() {
 
   // ── Checkout-only edits ──────────────────────────────────────────────────────
   function incQty(pid: number) {
-    setItems((prev) => prev.map((it) => (it.product.id === pid ? { ...it, quantity: it.quantity + 1 } : it)));
+    const item = cart.find((it) => it.id === pid);
+    if (item) updateQuantity(pid, item.quantity + 1);
   }
   function decQty(pid: number) {
-    setItems((prev) =>
-      prev
-        .map((it) => (it.product.id === pid ? { ...it, quantity: it.quantity - 1 } : it))
-        .filter((it) => it.quantity > 0)
-    );
+    const item = cart.find((it) => it.id === pid);
+    if (item) updateQuantity(pid, item.quantity - 1);
   }
   function removeItem(pid: number) {
-    setItems((prev) => prev.filter((it) => it.product.id !== pid));
+    removeFromCart(pid);
   }
 
+  const { addToCart } = useCart();
   function addSuggestion(s: CartHealthSuggestion) {
-    setItems((prev) => {
-      const existing = prev.find((it) => it.product.id === s.product.id);
-      if (existing) {
-        return prev.map((it) => (it.product.id === s.product.id ? { ...it, quantity: it.quantity + 1 } : it));
-      }
-      return [...prev, { product: s.product, quantity: 1, sources: ['SmartCart AI suggestion'] }];
-    });
+    addToCart(s.product as any, 1);
     setIgnoredIds((prev) => [...prev, s.product.id]); // hide from suggestions list
   }
   function ignoreSuggestion(pid: number) {
@@ -155,16 +117,11 @@ function CheckoutInner() {
   const [placing, setPlacing] = useState(false);
 
   // Placing the order "resolves" (removes) the checked-out saved carts.
-  // Unselected carts are never touched and remain in My SmartCarts.
+  // Placing the order clears the Main Cart
   async function handlePlaceOrder() {
     if (items.length === 0 || placing) return;
     setPlacing(true);
-    // Delete only the carts that were selected for this checkout
-    const idsToResolve = selectedCarts.map((c) => c.id);
-    for (const id of idsToResolve) {
-      // eslint-disable-next-line no-await-in-loop
-      await deleteCart(id);
-    }
+    clearCart();
     setPlacing(false);
     setOrderPlaced(true);
   }
@@ -175,7 +132,7 @@ function CheckoutInner() {
   );
 
   // ── Loading / empty states ─────────────────────────────────────────────────────
-  if (loading && !initialized.current) {
+  if (false) { // No longer need loading state since cart context is sync
     return (
       <div className="max-w-[1100px] mx-auto px-4 py-20 flex flex-col items-center">
         <Loader2 className="animate-spin h-8 w-8 text-[#FF9900] mb-3" />
@@ -184,16 +141,16 @@ function CheckoutInner() {
     );
   }
 
-  if (!loading && selectedCarts.length === 0 && !initialized.current && !orderPlaced) {
+  if (items.length === 0 && !orderPlaced) {
     return (
       <div className="max-w-[700px] mx-auto px-4 py-20 text-center">
         <Package className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-        <h1 className="text-[20px] font-bold mb-1">No carts selected for checkout</h1>
+        <h1 className="text-[20px] font-bold mb-1">Your Main Cart is empty</h1>
         <p className="text-[13px] text-[#565959] mb-4">
-          Pick one or more saved SmartCarts to combine them into a single checkout.
+          Add products to your cart or move them from your SmartCarts to checkout.
         </p>
-        <Link href="/my-carts" className="text-[13px] text-[#007185] hover:text-[#C7511F] hover:underline">
-          ← Go to My SmartCarts
+        <Link href="/" className="text-[13px] text-[#007185] hover:text-[#C7511F] hover:underline">
+          ← Continue Shopping
         </Link>
       </div>
     );
@@ -215,8 +172,7 @@ function CheckoutInner() {
         Main Checkout Cart
       </h1>
       <p className="text-[13px] text-[#565959] mb-5">
-        Combined from {selectedCarts.length} saved cart{selectedCarts.length !== 1 ? 's' : ''}:{' '}
-        {selectedCarts.map((c) => c.name).join(', ')}
+        Ready to place your order? Review your items below.
       </p>
 
       <div className="grid lg:grid-cols-3 gap-6 items-start">
@@ -374,11 +330,7 @@ function CheckoutInner() {
             <h3 className="text-[15px] font-bold mb-4">Order Summary</h3>
             <div className="space-y-2 text-[13px]">
               <div className="flex justify-between text-[#565959]">
-                <span>Selected carts</span>
-                <span className="text-[#0F1111] font-medium">{selectedCarts.length}</span>
-              </div>
-              <div className="flex justify-between text-[#565959]">
-                <span>Items</span>
+                <span>Items in Main Cart</span>
                 <span className="text-[#0F1111] font-medium">{totalQty}</span>
               </div>
               <div className="flex justify-between text-[#565959]">
@@ -419,7 +371,7 @@ function CheckoutInner() {
               {totalQty} item{totalQty !== 1 ? 's' : ''} · ₹{subtotal.toLocaleString()}
             </p>
             <p className="text-[12px] text-[#565959] mb-5">
-              The checked-out SmartCart{selectedCarts.length !== 1 ? 's were' : ' was'} cleared from My SmartCarts. Your other saved carts remain.
+              Your Main Cart has been cleared.
             </p>
             <div className="flex flex-col gap-2">
               <Link href="/my-carts" className="bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] font-bold py-2.5 rounded-full border border-[#FCD200] transition-colors">

@@ -130,6 +130,7 @@ export default function SidebarCart() {
                 </div>
                 <div className="space-y-2">
                   <button
+                    onClick={() => { setSidebarOpen(false); router.push('/checkout'); }}
                     className="w-full bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] font-medium py-2.5 rounded-full border border-[#FCD200] shadow-sm transition-colors"
                   >
                     Proceed to Buy

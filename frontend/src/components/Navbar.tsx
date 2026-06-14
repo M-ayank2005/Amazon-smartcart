@@ -197,6 +197,19 @@ export default function Navbar() {
             <div className="text-[13px] font-bold leading-tight">& Orders</div>
           </div>
 
+          {/* My SmartCarts */}
+          <Link href="/my-carts" className="hidden sm:flex flex-col justify-center px-2 py-1 border border-transparent hover:border-white rounded-sm cursor-pointer">
+            <div className="text-[11px] text-[#CCC] leading-none">Saved</div>
+            <div className="text-[13px] font-bold leading-tight flex items-center">
+              SmartCarts
+              {savedCarts.length > 0 && (
+                <span className="ml-1.5 bg-[#FF9900] text-[#0F1111] text-[10px] font-bold rounded-full px-1.5 py-[1px] leading-none">
+                  {savedCarts.length}
+                </span>
+              )}
+            </div>
+          </Link>
+
           {/* Cart */}
           <div
             onClick={() => setSidebarOpen(true)}
@@ -228,14 +241,7 @@ export default function Navbar() {
           <Sparkles className="h-3.5 w-3.5 mr-1" />
           SmartCart AI
         </Link>
-        <Link href="/my-carts" className="flex items-center px-[9px] py-[5px] border border-transparent hover:border-white rounded-sm font-bold whitespace-nowrap">
-          My SmartCarts
-          {savedCarts.length > 0 && (
-            <span className="ml-1.5 bg-[#FF9900] text-[#0F1111] text-[11px] font-bold rounded-full px-1.5 leading-tight">
-              {savedCarts.length}
-            </span>
-          )}
-        </Link>
+
         {["Today's Deals", 'Electronics', 'Gaming', 'Home & Kitchen', 'Mobiles', 'New Releases', 'Customer Service'].map((item, i) => (
           <Link
             key={i}
