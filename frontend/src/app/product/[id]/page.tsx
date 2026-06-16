@@ -3,7 +3,9 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
-import { Star, ChevronLeft, Sparkles, Loader2, ShieldCheck, Truck, RotateCcw } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useSquadCartStore } from '@/context/SquadCartStore';
+import { Star, ChevronLeft, Sparkles, Loader2, ShieldCheck, Truck, RotateCcw, Users, Check, ChevronDown } from 'lucide-react';
 import ProductImage from '@/components/ProductImage';
 import { motion } from 'framer-motion';
 
@@ -11,6 +13,13 @@ export default function ProductDetailsPage() {
   const params = useParams();
   const router = useRouter();
   const { addToCart } = useCart();
+  const { user } = useAuth();
+  const { ownedSquadCarts, addItem, createSquadCart } = useSquadCartStore();
+
+  // Add-target: 'main' (Main Cart), 'new' (create SquadCart), or a SquadCart shareCode
+  const [addTarget, setAddTarget] = useState<string>('main');
+  const [adding, setAdding] = useState(false);
+  const [addMsg, setAddMsg] = useState('');
   
   const [product, setProduct] = useState<any>(null);
   const [similarProducts, setSimilarProducts] = useState<any[]>([]);
@@ -89,6 +98,44 @@ export default function ProductDetailsPage() {
     );
   };
 
+  const productUrl = `/product/${params.id}`;
+  const addLabel = addTarget === 'main' ? 'Add to Cart' : addTarget === 'new' ? 'Create SquadCart' : 'Add to SquadCart';
+
+  async function handleAdd() {
+    if (!product) return;
+    if (addTarget === 'main') {
+      addToCart(product);
+      return;
+    }
+    // SquadCart targets require login
+    if (!user) {
+      router.push(`/login?redirect=${encodeURIComponent(productUrl)}`);
+      return;
+    }
+    setAdding(true);
+    setAddMsg('');
+    if (addTarget === 'new') {
+      const created = await createSquadCart(
+        `Squad Cart - ${product.name.slice(0, 30)}`,
+        undefined,
+        [{ productId: product.id, quantity: 1 }]
+      );
+      setAdding(false);
+      if (created) router.push(`/squad-carts/${created.shareCode}`);
+      else setAddMsg('Could not create SquadCart. Please try again.');
+      return;
+    }
+    // Existing SquadCart shareCode
+    const updated = await addItem(addTarget, product.id, 1);
+    setAdding(false);
+    if (updated) {
+      setAddMsg(`Added to "${updated.name}"`);
+      setTimeout(() => setAddMsg(''), 3000);
+    } else {
+      setAddMsg('Could not add to SquadCart. Please try again.');
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -96,7 +143,6 @@ export default function ProductDetailsPage() {
       </div>
     );
   }
-
   if (!product) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
@@ -245,13 +291,46 @@ export default function ProductDetailsPage() {
               <span className="text-[#007185] font-medium">FREE delivery</span> <b>Tomorrow</b>. Order within 5 hrs 30 mins.
             </div>
             <h4 className="text-[18px] text-[#007600] font-medium mb-4">In stock</h4>
-            
-            <button 
-              onClick={() => addToCart(product)}
-              className="w-full bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[14px] font-medium py-2.5 rounded-full border border-[#FCD200] shadow-sm transition-colors mb-3"
+
+            {/* Add target selector */}
+            <div className="mb-2">
+              <label className="block text-[12px] text-[#565959] mb-1">Add to</label>
+              <div className="relative">
+                <select
+                  value={addTarget}
+                  onChange={(e) => setAddTarget(e.target.value)}
+                  aria-label="Choose where to add this product"
+                  className="w-full appearance-none text-[13px] text-[#0F1111] bg-[#F0F2F2] border border-[#D5D9D9] rounded-md pl-3 pr-8 py-2 cursor-pointer hover:bg-[#E3E6E6] focus:outline-none focus:ring-2 focus:ring-[#FF9900]"
+                >
+                  <option value="main">🛒 Main Cart</option>
+                  {ownedSquadCarts.length > 0 && (
+                    <optgroup label="Your SquadCarts">
+                      {ownedSquadCarts.map((sc) => (
+                        <option key={sc.shareCode} value={sc.shareCode}>👥 {sc.name}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <option value="new">＋ Create new SquadCart</option>
+                </select>
+                <ChevronDown className="h-4 w-4 text-[#565959] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <button
+              onClick={handleAdd}
+              disabled={adding}
+              className="w-full bg-[#FFD814] hover:bg-[#F7CA00] disabled:opacity-60 text-[#0F1111] text-[14px] font-medium py-2.5 rounded-full border border-[#FCD200] shadow-sm transition-colors mb-2 flex items-center justify-center gap-2"
             >
-              Add to Cart
+              {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : addTarget !== 'main' ? <Users className="h-4 w-4" /> : null}
+              {adding ? 'Adding…' : addLabel}
             </button>
+
+            {addMsg && (
+              <div className="text-[12px] text-[#007600] bg-[#E8F5E9] border border-[#A5D6A7] rounded px-2.5 py-1.5 mb-2 flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 flex-shrink-0" /> {addMsg}
+              </div>
+            )}
+
             <button 
               className="w-full bg-[#FFA41C] hover:bg-[#FA8900] text-[#0F1111] text-[14px] font-medium py-2.5 rounded-full border border-[#FF8F00] shadow-sm transition-colors"
             >

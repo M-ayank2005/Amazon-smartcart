@@ -18,6 +18,8 @@ model User {
   carts     Cart[]
   orders    Order[]
   addresses Address[]
+  squadCarts     SquadCart[]
+  squadCartVotes SquadCartVote[]
 }
 
 model Category {
@@ -41,6 +43,7 @@ model Product {
   reviews        Review[]
   smartCartItems SmartCartItem[]
   orderItems     OrderItem[]
+  squadCartItems SquadCartItem[]
 }
 
 model Review {
@@ -133,4 +136,44 @@ model Address {
   zipCode   String
   phone     String
   isDefault Boolean  @default(false)
+}
+
+// ─── Phase 8: DB-backed collaborative Squad Carts ──────────────────────────────
+
+model SquadCart {
+  id          Int             @id @default(autoincrement())
+  name        String
+  description String?
+  ownerId     Int
+  owner       User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  shareCode   String          @unique
+  status      String          @default("OPEN") // OPEN | MOVED
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  items       SquadCartItem[]
+}
+
+model SquadCartItem {
+  id          Int             @id @default(autoincrement())
+  squadCartId Int
+  productId   Int
+  quantity    Int             @default(1)
+  squadCart   SquadCart       @relation(fields: [squadCartId], references: [id], onDelete: Cascade)
+  product     Product         @relation(fields: [productId], references: [id])
+  votes       SquadCartVote[]
+
+  @@unique([squadCartId, productId])
+}
+
+model SquadCartVote {
+  id              Int           @id @default(autoincrement())
+  squadCartItemId Int
+  userId          Int
+  vote            String        // LIKE | DISLIKE
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  squadCartItem   SquadCartItem @relation(fields: [squadCartItemId], references: [id], onDelete: Cascade)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([squadCartItemId, userId])
 }

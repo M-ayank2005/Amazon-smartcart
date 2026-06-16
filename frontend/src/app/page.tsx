@@ -316,7 +316,7 @@ export default function Home() {
                   onClick={() => {
                     if (i === 0) handleAutoBuild('Build a complete gaming setup', 50000);
                     else if (i === 1) setIsVisualSearchOpen(true);
-                    else router.push('/squad-cart');
+                    else router.push('/squad-carts');
                   }}
                   disabled={isBuilding && i === 0}
                   className="bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] font-bold text-sm py-2.5 px-8 rounded-full shadow-md transition-all hover:shadow-lg flex items-center"

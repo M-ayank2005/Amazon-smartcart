@@ -72,6 +72,7 @@ export type CartHealthResponse = {
   suggestions: CartHealthSuggestion[];
   missingCatalogNeeds: string[];
   warnings: string[];
+  degraded?: boolean;
 };
 
 const SESSION_KEY = 'smartcart_owner_session_id';
